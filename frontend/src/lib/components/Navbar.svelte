@@ -204,7 +204,7 @@
 	class="flex h-14 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 dark:border-gray-800 dark:bg-gray-900 z-20"
 >
 	<!-- Left: collapse button + White INFO logo -->
-	<div class="flex items-center gap-3">
+	<div class="flex min-w-0 items-center gap-2 sm:gap-3">
 		<button
 			type="button"
 			onclick={onToggleSidebar}
@@ -216,8 +216,9 @@
 			</svg>
 		</button>
 
-		<a href="/customer" class="flex items-center gap-2">
-			<img src="/logo.png" alt="White INFO" class="h-7 w-auto object-contain" onerror={(e) => {
+		<a href="/customer" class="flex min-w-0 items-center gap-2"
+		>
+			<img src="/logo.png" alt="White INFO" class="h-7 w-auto max-w-[96px] object-contain sm:max-w-none" onerror={(e) => {
 				(e.currentTarget as HTMLElement).style.display = 'none';
 				const fb = document.getElementById('navbar-brand-text');
 				if (fb) fb.style.display = 'flex';
@@ -249,24 +250,37 @@
 	</div>
 
 	<!-- Right: Balance pill + Bell + Apps + User avatar -->
-	<div class="flex items-center gap-3">
+	<div class="flex shrink-0 items-center gap-2 sm:gap-3">
+		<!-- Search is a full input from md up; below that it stays reachable as
+		     an icon that opens the same search modal. -->
+		<button
+			type="button"
+			onclick={openSearch}
+			class="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 md:hidden dark:text-gray-400 dark:hover:bg-gray-800"
+			aria-label="Search"
+		>
+			<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+				<path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+			</svg>
+		</button>
+
 		<!-- Balance pill (green outline with ৳ symbol) -->
 		<a
 			href="/billing/deposits"
-			class="inline-flex items-center gap-1.5 rounded-full border border-teal-500/60 bg-white px-3 py-1 text-xs font-semibold text-gray-900 transition hover:bg-teal-50 hover:border-teal-600 dark:border-teal-500/40 dark:bg-gray-800 dark:text-white"
+			class="inline-flex items-center gap-1.5 rounded-full border border-teal-500/60 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-900 transition hover:bg-teal-50 hover:border-teal-600 sm:px-3 sm:text-xs dark:border-teal-500/40 dark:bg-gray-800 dark:text-white"
 			title="View deposits"
 		>
 			<svg class="h-3.5 w-3.5 text-teal-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
 				<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" />
 			</svg>
-			<span>৳ {formatBalance(auth.balance)}</span>
+			<span class="whitespace-nowrap">৳ {formatBalance(auth.balance)}</span>
 		</a>
 
 		<!-- Theme switcher -->
 	<button
 		type="button"
 		onclick={() => { isDark = !isDark; document.documentElement.classList.toggle('dark', isDark); try { localStorage.setItem('sms_theme', isDark ? 'dark' : 'light'); } catch { /* ignore */ } }}
-		class="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800"
+		class="hidden rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 sm:block dark:text-gray-400 dark:hover:bg-gray-800"
 		title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
 		aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
 	>

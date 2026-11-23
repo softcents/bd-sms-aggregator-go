@@ -467,7 +467,7 @@ func (server *Server) register(context fiber.Ctx) error {
 		if _, err := tx.Exec(`
 			INSERT INTO tariff_plan_assignments
 				(user_id, tariff_plan_id, assigned_by, notes, status, effective_from, created_at, updated_at)
-			VALUES (?, ?, NULL, ?, 'active', CURDATE(), NOW(), NOW())
+			VALUES (?, ?, NULL, ?, 'active', CURRENT_DATE, NOW(), NOW())
 		`, userID, plan.ID, notes); err != nil {
 			return databaseError(context, err)
 		}
@@ -477,6 +477,11 @@ func (server *Server) register(context fiber.Ctx) error {
 		return databaseError(context, err)
 	}
 	cleanup = false
+
+	server.persistKycDocumentBlob(userID, "front_nid", frontNIDPath)
+	server.persistKycDocumentBlob(userID, "back_nid", backNIDPath)
+	server.persistKycDocumentBlob(userID, "live_photo", livePhotoPath)
+	server.persistKycDocumentBlob(userID, "trade_license_file", tradeLicensePath)
 
 	ttl := server.config.TokenTTL
 	token, err := server.tokens.Issue(userID, request.Name, request.Email, time.Now().Add(ttl))

@@ -23,17 +23,90 @@ const (
 var errFileTooLarge = fmt.Errorf("file is larger than the allowed size")
 
 func (server *Server) storageRoot() string {
+	candidates := []string{}
 	if server.kycService != nil && server.kycService.StorageRoot() != "" {
-		return server.kycService.StorageRoot()
+		candidates = append(candidates, server.kycService.StorageRoot())
 	}
 	if root := os.Getenv("STORAGE_PATH"); root != "" {
-		return root
+		candidates = append(candidates, root)
 	}
 	if root := os.Getenv("KYC_STORAGE_PATH"); root != "" {
-		return root
+		candidates = append(candidates, root)
+	}
+	// Prefer shared workspace storage if sibling services exist
+	if info, err := os.Stat("../superman-api"); err == nil && info.IsDir() {
+		candidates = append(candidates, "../storage/app/private")
+	}
+	candidates = append(candidates, "./storage/app/private")
+
+	for _, candidate := range candidates {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+		if err := os.MkdirAll(candidate, 0o750); err == nil {
+			return candidate
+		}
 	}
 
 	return "./storage/app/private"
+}
+
+// ensureKycDocumentBlobsTable creates the database table used to mirror uploaded
+// KYC documents alongside disk storage so previews remain reliably available
+// across services and working directories.
+func (server *Server) ensureKycDocumentBlobsTable() {
+	if server.db == nil {
+		return
+	}
+	blobColType := "LONGTEXT"
+	if server.config.DBDriver == "pg_compat" {
+		blobColType = "TEXT"
+	}
+	_, _ = server.db.Exec(fmt.Sprintf(`
+		CREATE TABLE IF NOT EXISTS kyc_document_blobs (
+			user_id BIGINT NOT NULL,
+			field VARCHAR(50) NOT NULL,
+			filename VARCHAR(255) NOT NULL DEFAULT '',
+			mime_type VARCHAR(100) NOT NULL DEFAULT '',
+			content_base64 %s NOT NULL,
+			created_at TIMESTAMP NULL,
+			updated_at TIMESTAMP NULL,
+			PRIMARY KEY (user_id, field)
+		)
+	`, blobColType))
+}
+
+// persistKycDocumentBlob stores a database copy of a freshly uploaded KYC
+// document so superman-api and sp-api can always preview and download it even
+// when services run from separate directories or hosts sharing the database.
+func (server *Server) persistKycDocumentBlob(userID int64, field, relPath string) {
+	if server.db == nil || userID < 1 || strings.TrimSpace(relPath) == "" {
+		return
+	}
+	switch field {
+	case "front_nid", "back_nid", "live_photo", "trade_license_file":
+	default:
+		return
+	}
+
+	fullPath := filepath.Join(server.storageRoot(), filepath.FromSlash(relPath))
+	data, err := os.ReadFile(fullPath)
+	if err != nil || len(data) == 0 {
+		return
+	}
+
+	mimeType := http.DetectContentType(data)
+	if field == "trade_license_file" && len(data) >= 5 && string(data[:5]) == "%PDF-" {
+		mimeType = "application/pdf"
+	}
+	encoded := base64.StdEncoding.EncodeToString(data)
+	filename := filepath.Base(relPath)
+
+	_, _ = server.db.Exec("DELETE FROM kyc_document_blobs WHERE user_id = ? AND field = ?", userID, field)
+	_, _ = server.db.Exec(`
+		INSERT INTO kyc_document_blobs (user_id, field, filename, mime_type, content_base64, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, NOW(), NOW())
+	`, userID, field, filename, mimeType, encoded)
 }
 
 func imageExtensionFor(contentType string) (string, bool) {

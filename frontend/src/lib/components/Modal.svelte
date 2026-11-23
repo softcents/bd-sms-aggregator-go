@@ -56,11 +56,11 @@
 
 		<!-- Panel -->
 		<div
-			class="relative z-10 w-full {sizeClasses[size]} animate-slide-up rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900"
+			class="relative z-10 max-h-[calc(100dvh-1.5rem)] w-full {sizeClasses[size]} animate-slide-up overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900"
 		>
 			<!-- Header -->
 			{#if title}
-				<div class="flex items-start justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-800">
+				<div class="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-3.5 sm:px-6 sm:py-4 dark:border-gray-800">
 					<div>
 						<h2 class="text-base font-semibold text-gray-900 dark:text-gray-100">{title}</h2>
 						{#if description}
@@ -81,7 +81,7 @@
 			{/if}
 
 			<!-- Content -->
-			<div class="px-6 py-4">
+			<div class="px-4 py-4 sm:px-6">
 				{#if children}
 					{@render children()}
 				{/if}

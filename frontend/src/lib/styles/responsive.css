@@ -1,0 +1,309 @@
+/* ============================================================================
+   RESPONSIVE CONTRACT — one file that every page in the app inherits.
+   ----------------------------------------------------------------------------
+   Breakpoints (Tailwind defaults, mirrored here):
+     xs  < 480px   small phones
+     sm  >= 640px  large phones / small tablets
+     md  >= 768px  tablets
+     lg  >= 1024px desktops (sidebars become permanent from here)
+     xl  >= 1280px wide desktops
+
+   Rules of the contract:
+     1. Nothing may scroll the page horizontally; wide tables scroll inside
+        their own card.
+     2. Multi-column card grids collapse on phones instead of squeezing.
+     3. Display headings scale down so they never wrap into a wall of text.
+     4. The three app shells draw their sidebar as an off-canvas drawer below
+        lg (see the .r-drawer rules at the bottom).
+     5. Modals and drawers stay inside the viewport and scroll internally.
+   These rules are intentionally unlayered so they win over Tailwind
+   utilities; every rule is scoped to a media query or a specific component
+   class so desktop layouts are untouched.
+   ========================================================================== */
+
+/* --- 1. Global guards ----------------------------------------------------- */
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+html,
+body {
+	max-width: 100%;
+	overflow-x: clip;
+}
+
+img,
+video,
+canvas,
+iframe {
+	max-width: 100%;
+}
+
+main,
+[role='main'] {
+	min-width: 0;
+}
+
+p,
+li,
+dd,
+dt,
+td,
+th,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+	overflow-wrap: break-word;
+}
+
+/* Long API paths, tokens and URLs set the min-content width of a column and
+   pushed layouts wider than the phone viewport. `anywhere` also shrinks the
+   min-content contribution, so parents no longer stretch. */
+code,
+kbd,
+samp {
+	overflow-wrap: anywhere;
+}
+
+/* Mobile browsers size 100vh to the *largest* viewport, which pushes the
+   bottom of a full-height shell behind the URL bar. dvh tracks it. */
+@supports (height: 100dvh) {
+	.h-screen {
+		height: 100dvh;
+	}
+	.min-h-screen {
+		min-height: 100dvh;
+	}
+}
+
+/* --- 2. Card grids ------------------------------------------------------- */
+/* Base grids with no breakpoint prefix are the ones that squeeze on phones.
+   Collapse them; every sm:/md:/lg: variant still applies at its own width. */
+@media (max-width: 639px) {
+	.grid-cols-3,
+	.grid-cols-4,
+	.grid-cols-5,
+	.grid-cols-6,
+	.grid-cols-7,
+	.grid-cols-8 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 479px) {
+	.grid-cols-3,
+	.grid-cols-4,
+	.grid-cols-5,
+	.grid-cols-6,
+	.grid-cols-7,
+	.grid-cols-8 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* --- 3. Type scale ------------------------------------------------------- */
+@media (max-width: 639px) {
+	.text-5xl {
+		font-size: 1.875rem;
+		line-height: 2.25rem;
+	}
+	.text-4xl {
+		font-size: 1.5rem;
+		line-height: 2rem;
+	}
+	.text-3xl {
+		font-size: 1.375rem;
+		line-height: 1.875rem;
+	}
+	.text-2xl {
+		font-size: 1.25rem;
+		line-height: 1.75rem;
+	}
+}
+
+/* Tighter outer padding on phones so cards keep usable width. */
+@media (max-width: 639px) {
+	.p-8 {
+		padding: 1rem;
+	}
+	.p-6 {
+		padding: 1rem;
+	}
+	.px-6 {
+		padding-inline: 1rem;
+	}
+}
+
+/* --- 4. Tables ----------------------------------------------------------- */
+/* Tables are already wrapped in .overflow-x-auto in almost every page; give
+   that wrapper momentum scrolling and stop columns from being crushed. */
+@media (max-width: 767px) {
+	.overflow-x-auto {
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-inline: contain;
+	}
+
+	.overflow-x-auto > table:not([class*='min-w-']) {
+		min-width: 40rem;
+	}
+}
+
+/* Any table that is not wrapped at all becomes its own scroller. */
+@media (max-width: 767px) {
+	table:not([class*='min-w-']):not(.overflow-x-auto table) {
+		display: block;
+		overflow-x: auto;
+		max-width: 100%;
+	}
+}
+
+/* --- 5. Toolbars --------------------------------------------------------- */
+/* Page headers and filter bars are flex rows everywhere; let them wrap on
+   phones instead of pushing their last button off-screen. */
+@media (max-width: 639px) {
+	.r-toolbar {
+		flex-wrap: wrap;
+		align-items: stretch;
+	}
+	.r-toolbar > * {
+		min-width: 0;
+	}
+}
+
+/* Horizontal scroll strip for status/stat chips and tab rows. */
+.r-scroll-x {
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+	-webkit-overflow-scrolling: touch;
+}
+.r-scroll-x::-webkit-scrollbar {
+	display: none;
+}
+
+/* --- 6. Dialogs ---------------------------------------------------------- */
+[role='dialog'] {
+	overscroll-behavior: contain;
+}
+
+@media (max-width: 639px) {
+	[role='dialog'] {
+		padding: 0.75rem;
+	}
+	[role='dialog'] > div {
+		max-height: calc(100dvh - 1.5rem);
+	}
+	[role='dialog'] > div[class*='overflow-y-auto'] {
+		overflow-y: auto;
+	}
+}
+
+/* --- 7. App-shell sidebars as drawers ----------------------------------- */
+/* The three shell layouts render this markup only below lg. */
+.r-drawer-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	background: rgb(17 24 39 / 0.5);
+	backdrop-filter: blur(2px);
+	animation: r-fade-in 0.18s ease-out;
+}
+
+.r-drawer {
+	position: fixed;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 70;
+	display: flex;
+	width: min(86vw, 320px);
+	max-width: 320px;
+	box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.35);
+	animation: r-drawer-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Whatever width the sidebar component asks for, it fills the drawer. */
+.r-drawer > aside {
+	width: 100%;
+	height: 100%;
+	border-right-width: 0;
+}
+
+.r-drawer-close {
+	position: absolute;
+	top: 0.6rem;
+	right: 0.6rem;
+	z-index: 5;
+	display: flex;
+	height: 2.25rem;
+	width: 2.25rem;
+	align-items: center;
+	justify-content: center;
+	border-radius: 9999px;
+	background: rgb(255 255 255 / 0.95);
+	color: rgb(55 65 81);
+	box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.2);
+}
+
+@media (min-width: 1024px) {
+	.r-drawer,
+	.r-drawer-backdrop {
+		display: none;
+	}
+}
+
+@keyframes r-drawer-in {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+
+@keyframes r-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+/* --- 8. Touch niceties --------------------------------------------------- */
+@media (pointer: coarse) {
+	button,
+	[role='button'],
+	a {
+		touch-action: manipulation;
+	}
+}
+
+/* --- 9. Clickable table rows -------------------------------------------- */
+/* Every table row opens its record page (see TableRowLinks.svelte). Rows that
+   only span the table (empty/loading messages) are not record links. */
+tbody tr:not([data-row-ignore]):not(:has(> td[colspan])) > td {
+	cursor: pointer;
+}
+
+tbody tr:not([data-row-ignore]):not(:has(> td[colspan])):focus-within > td {
+	background-color: rgb(16 185 129 / 0.06);
+}
+
+/* --- 10. Print ----------------------------------------------------------- */
+@media print {
+	.r-drawer,
+	.r-drawer-backdrop,
+	header {
+		display: none !important;
+	}
+	main {
+		overflow: visible !important;
+	}
+}

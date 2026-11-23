@@ -200,7 +200,7 @@ console.log(data);`
 			<h2 class="text-sm font-bold text-gray-900">Send SMS Parameters (<code class="font-mono text-teal-700">/api/v1/messages</code>)</h2>
 		</div>
 		<div class="overflow-x-auto">
-			<table class="w-full text-left text-xs border-collapse">
+			<table class="w-full text-left text-xs border-collapse" data-row-ignore>
 				<thead class="border-b border-gray-100 bg-gray-50/40 text-gray-600 font-semibold uppercase">
 					<tr>
 						<th class="px-5 py-2.5">Parameter</th>

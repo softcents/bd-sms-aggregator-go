@@ -1514,6 +1514,19 @@ func (server *Server) kycSubmit(context fiber.Ctx) error {
 		return databaseError(context, err)
 	}
 
+	if frontNidPath != nil {
+		server.persistKycDocumentBlob(claims.UserID, "front_nid", *frontNidPath)
+	}
+	if backNidPath != nil {
+		server.persistKycDocumentBlob(claims.UserID, "back_nid", *backNidPath)
+	}
+	if livePhotoPath != nil {
+		server.persistKycDocumentBlob(claims.UserID, "live_photo", *livePhotoPath)
+	}
+	if tradeLicensePath != nil {
+		server.persistKycDocumentBlob(claims.UserID, "trade_license_file", *tradeLicensePath)
+	}
+
 	updated, _ := server.loadUser(claims.UserID)
 
 	if u.CreatedBySP && u.SpID != nil {

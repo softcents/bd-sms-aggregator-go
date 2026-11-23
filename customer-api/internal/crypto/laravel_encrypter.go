@@ -116,13 +116,64 @@ func (e *LaravelEncrypter) Decrypt(encrypted string) ([]byte, error) {
 	return plaintext, nil
 }
 
-// DecryptString decrypts and returns as string.
+// DecryptString decrypts a Laravel encrypted string, automatically unwrapping
+// PHP string serialization (s:<len>:"<val>";) produced by Laravel's 'encrypted'
+// Eloquent cast while also supporting raw unserialized encrypted strings.
 func (e *LaravelEncrypter) DecryptString(encrypted string) (string, error) {
 	data, err := e.Decrypt(encrypted)
 	if err != nil {
 		return "", err
 	}
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) >= 4 && trimmed[0] == 's' && trimmed[1] == ':' && trimmed[len(trimmed)-1] == ';' {
+		p := &phpUnserializer{buf: trimmed, pos: 0}
+		if val, uErr := p.unserialize(); uErr == nil && p.pos == len(trimmed) {
+			if str, ok := val.(string); ok {
+				return str, nil
+			}
+		}
+	}
 	return string(data), nil
+}
+
+// LooksLikeLaravelEncrypted reports whether raw appears to be a base64-encoded
+// or raw JSON Laravel encryption envelope ({"iv":...,"value":...,"mac":...}).
+func LooksLikeLaravelEncrypted(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	jsonBytes, err := base64.StdEncoding.DecodeString(trimmed)
+	if err != nil {
+		jsonBytes = []byte(trimmed)
+	}
+	var payload laravelPayload
+	if err := json.Unmarshal(jsonBytes, &payload); err != nil {
+		return false
+	}
+	return payload.IV != "" && payload.Value != "" && payload.MAC != ""
+}
+
+// DecryptStringOrPlaintext decrypts Laravel-encrypted values (including PHP
+// serialized strings) and gracefully returns raw plaintext values that are not
+// wrapped in a Laravel encryption envelope. If the value looks encrypted but
+// fails decryption (e.g. wrong APP_KEY), it returns an error rather than leaking
+// ciphertext as a credential.
+func (e *LaravelEncrypter) DecryptStringOrPlaintext(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if e != nil {
+		if dec, err := e.DecryptString(trimmed); err == nil {
+			return dec, nil
+		} else if LooksLikeLaravelEncrypted(trimmed) {
+			return "", err
+		}
+	} else if LooksLikeLaravelEncrypted(trimmed) {
+		return "", errors.New("APP_KEY encrypter is not initialized for encrypted credential")
+	}
+	return trimmed, nil
 }
 
 // DecryptArray decrypts and parses a PHP serialized or JSON map.

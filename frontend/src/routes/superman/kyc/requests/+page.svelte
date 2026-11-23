@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { supermanApi } from '$lib/superman-api.js';
 	import ExportDropdown from '$lib/components/common/ExportDropdown.svelte';
+	import KycDocumentPreview, { type KycZoomDocument } from '$lib/components/common/KycDocumentPreview.svelte';
+	import KycDocumentModal from '$lib/components/common/KycDocumentModal.svelte';
 	import type { ExportColumn } from '$lib/utils/export.js';
 
 	interface KYCRequest {
@@ -41,7 +43,7 @@
 	let detailModalOpen = $state(false);
 	let detailLoading = $state(false);
 	let activeDetail = $state<KYCDetail | null>(null);
-	let previewImage = $state<string | null>(null);
+	let zoomedDoc = $state<KycZoomDocument | null>(null);
 
 	let filteredRequests = $derived(
 		requests.filter((r) => {
@@ -80,7 +82,7 @@
 		detailModalOpen = true;
 		detailLoading = true;
 		activeDetail = null;
-		previewImage = null;
+		zoomedDoc = null;
 		try {
 			const res = await supermanApi.get<{ data: KYCDetail }>(`/api/v1/superman/kyc/requests/${r.id}`);
 			activeDetail = res.data;
@@ -90,11 +92,11 @@
 				const resCust = await supermanApi.get<{ data: any }>(`/api/v1/superman/customers/${r.id}`);
 				activeDetail = {
 					request: r,
-					business_address: resCust.data.address ?? null,
+					business_address: resCust.data.business_address ?? resCust.data.address ?? null,
 					front_nid: resCust.data.front_nid ?? null,
 					back_nid: resCust.data.back_nid ?? null,
 					live_photo: resCust.data.live_photo ?? null,
-					trade_license_file: resCust.data.trade_license ?? null,
+					trade_license_file: resCust.data.trade_license_file ?? resCust.data.trade_license ?? null,
 					rejection_reason: null,
 					resubmit_fields: null,
 					kyc_verified_at: null
@@ -421,51 +423,44 @@
 				</div>
 
 				<div class="border-t border-gray-100 pt-3 dark:border-gray-800">
-					<h4 class="text-xs font-bold text-gray-900 dark:text-white mb-2 uppercase tracking-wider text-[10px] text-gray-400">Uploaded Verification Files</h4>
-					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-						<!-- Front NID -->
-						<div class="rounded-xl border border-gray-200 p-3 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-800/40 space-y-1.5">
-							<span class="font-semibold text-gray-900 dark:text-white text-[11px]">Front National ID</span>
-							{#if activeDetail.front_nid}
-								<img src={activeDetail.front_nid} alt="Front NID" class="h-32 w-full object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer" onclick={() => (previewImage = activeDetail!.front_nid)} />
-								<span class="inline-block rounded bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">Document Available</span>
-							{:else}
-								<span class="text-rose-500 font-medium text-[11px]">Not Uploaded</span>
-							{/if}
-						</div>
-
-						<!-- Back NID -->
-						<div class="rounded-xl border border-gray-200 p-3 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-800/40 space-y-1.5">
-							<span class="font-semibold text-gray-900 dark:text-white text-[11px]">Back National ID</span>
-							{#if activeDetail.back_nid}
-								<img src={activeDetail.back_nid} alt="Back NID" class="h-32 w-full object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer" onclick={() => (previewImage = activeDetail!.back_nid)} />
-								<span class="inline-block rounded bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">Document Available</span>
-							{:else}
-								<span class="text-rose-500 font-medium text-[11px]">Not Uploaded</span>
-							{/if}
-						</div>
-
-						<!-- Live Facial Photo -->
-						<div class="rounded-xl border border-gray-200 p-3 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-800/40 space-y-1.5">
-							<span class="font-semibold text-gray-900 dark:text-white text-[11px]">Live Facial Photo</span>
-							{#if activeDetail.live_photo}
-								<img src={activeDetail.live_photo} alt="Live Facial Photo" class="h-32 w-full object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer" onclick={() => (previewImage = activeDetail!.live_photo)} />
-								<span class="inline-block rounded bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">Photo Captured</span>
-							{:else}
-								<span class="text-rose-500 font-medium text-[11px]">Not Captured</span>
-							{/if}
-						</div>
-
-						<!-- Trade License -->
-						<div class="rounded-xl border border-gray-200 p-3 bg-gray-50/50 dark:border-gray-800 dark:bg-gray-800/40 space-y-1.5">
-							<span class="font-semibold text-gray-900 dark:text-white text-[11px]">Trade License File</span>
-							{#if activeDetail.trade_license_file}
-								<img src={activeDetail.trade_license_file} alt="Trade License" class="h-32 w-full object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-pointer" onclick={() => (previewImage = activeDetail!.trade_license_file)} />
-								<span class="inline-block rounded bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">Document Available</span>
-							{:else}
-								<span class="text-gray-400 font-medium text-[11px]">Optional / None</span>
-							{/if}
-						</div>
+					<h4 class="text-xs font-bold text-gray-900 dark:text-white mb-3 uppercase tracking-wider text-[10px] text-gray-400">Uploaded Verification Files</h4>
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+						<KycDocumentPreview
+							endpoint={`/api/v1/superman/customers/${activeDetail.request.id}/kyc-files/front_nid`}
+							hasDocument={Boolean(activeDetail.front_nid)}
+							rawValue={activeDetail.front_nid}
+							title="Front National ID"
+							emptyText="Not Uploaded"
+							heightClass="h-44"
+							onZoom={(doc) => (zoomedDoc = doc)}
+						/>
+						<KycDocumentPreview
+							endpoint={`/api/v1/superman/customers/${activeDetail.request.id}/kyc-files/back_nid`}
+							hasDocument={Boolean(activeDetail.back_nid)}
+							rawValue={activeDetail.back_nid}
+							title="Back National ID"
+							emptyText="Not Uploaded"
+							heightClass="h-44"
+							onZoom={(doc) => (zoomedDoc = doc)}
+						/>
+						<KycDocumentPreview
+							endpoint={`/api/v1/superman/customers/${activeDetail.request.id}/kyc-files/live_photo`}
+							hasDocument={Boolean(activeDetail.live_photo)}
+							rawValue={activeDetail.live_photo}
+							title="Live Facial Photo"
+							emptyText="Not Captured"
+							heightClass="h-44"
+							onZoom={(doc) => (zoomedDoc = doc)}
+						/>
+						<KycDocumentPreview
+							endpoint={`/api/v1/superman/customers/${activeDetail.request.id}/kyc-files/trade_license_file`}
+							hasDocument={Boolean(activeDetail.trade_license_file)}
+							rawValue={activeDetail.trade_license_file}
+							title="Trade License Document"
+							emptyText="Optional / None"
+							heightClass="h-44"
+							onZoom={(doc) => (zoomedDoc = doc)}
+						/>
 					</div>
 				</div>
 
@@ -500,12 +495,5 @@
 	</div>
 {/if}
 
-<!-- Zoom Image Lightbox Modal -->
-{#if previewImage}
-	<div class="fixed inset-0 z-60 flex items-center justify-center bg-black/80 p-4" onclick={() => (previewImage = null)}>
-		<div class="relative max-h-[90vh] max-w-[90vw] overflow-hidden rounded-xl bg-white p-2 dark:bg-gray-900" onclick={(e) => e.stopPropagation()}>
-			<img src={previewImage} alt="Document Preview" class="max-h-[85vh] max-w-[85vw] object-contain rounded" />
-			<button onclick={() => (previewImage = null)} class="absolute top-4 right-4 rounded-full bg-black/60 p-2 text-white hover:bg-black">✕</button>
-		</div>
-	</div>
-{/if}
+<!-- Zoom Document Lightbox Modal -->
+<KycDocumentModal doc={zoomedDoc} onClose={() => (zoomedDoc = null)} />

@@ -43,25 +43,25 @@
 			</svg>
 		</button>
 
-		<a href="/sp" class="flex items-center gap-2 select-none">
-			<img src="/logo.png" alt="WHITE INFO" class="h-9 w-auto object-contain" />
-			<span class="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+		<a href="/sp" class="flex min-w-0 items-center gap-2 select-none">
+			<img src="/logo.png" alt="WHITE INFO" class="h-9 w-auto max-w-[100px] object-contain sm:max-w-none" />
+			<span class="hidden rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 sm:inline dark:bg-amber-950 dark:text-amber-300">
 				S P RESELLER
 			</span>
 		</a>
 	</div>
 
 	<!-- Right: Balance Button Pill + User Avatar -->
-	<div class="flex items-center gap-3">
+	<div class="flex shrink-0 items-center gap-2 sm:gap-3">
 		<!-- SP Balance Button (Replicating Filament balance-button livewire component) -->
 		<a
 			href="/sp/wallet"
-			class="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 shadow-2xs transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+			class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1.5 text-[11px] font-bold text-amber-800 shadow-2xs transition hover:bg-amber-100 sm:gap-2 sm:px-3 sm:text-xs dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
 		>
 			<svg class="h-4 w-4 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
 				<path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3" />
 			</svg>
-			<span>Balance: ৳{spAuth.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+			<span class="whitespace-nowrap"><span class="hidden sm:inline">Balance: </span>৳{spAuth.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
 		</a>
 
 		<!-- SP User Avatar Dropdown -->

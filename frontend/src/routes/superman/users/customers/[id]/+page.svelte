@@ -4,6 +4,8 @@
 	import { goto } from '$app/navigation';
 	import { supermanApi } from '$lib/superman-api.js';
 	import ExportDropdown from '$lib/components/common/ExportDropdown.svelte';
+	import KycDocumentPreview, { type KycZoomDocument } from '$lib/components/common/KycDocumentPreview.svelte';
+	import KycDocumentModal from '$lib/components/common/KycDocumentModal.svelte';
 	import type { ExportColumn } from '$lib/utils/export.js';
 
 	const customerId = page.params.id;
@@ -37,6 +39,14 @@
 		kyc_verified_at: string | null;
 		api_access?: boolean;
 		sms_auto_approved?: boolean;
+		trade_license_submitted?: boolean;
+		kyc_rejected_reason?: string | null;
+		email_verified_at?: string | null;
+		phone_verified_at?: string | null;
+		last_login_at?: string | null;
+		registration_source?: string | null;
+		created_by_admin?: boolean;
+		created_by_sp?: boolean;
 		tariff_plan_id?: number | null;
 		senders?: Array<{ id: number; sender_id: string; type: string; gateway_name: string }>;
 		ip_whitelists?: Array<{ id: number; ip_address: string; status: string }>;
@@ -76,7 +86,7 @@
 	});
 	let editSubmitting = $state(false);
 
-	let zoomedImage = $state<{ src: string; title: string } | null>(null);
+	let zoomedImage = $state<KycZoomDocument | null>(null);
 
 	async function loadCustomer() {
 		loading = true;
@@ -349,6 +359,24 @@
 						<span class="text-gray-400 font-medium">Business / Company</span>
 						<p class="font-semibold text-gray-700 dark:text-gray-300 mt-0.5">{detail.customer.business_name || detail.company_name || '—'}</p>
 					</div>
+					<div>
+						<span class="text-gray-400 font-medium">Email Verification</span>
+						<p class="mt-0.5 font-semibold {detail.email_verified_at ? 'text-emerald-600' : 'text-rose-600'}">
+							{detail.email_verified_at ? `Verified (${new Date(detail.email_verified_at).toLocaleString()})` : 'Unverified'}
+						</p>
+					</div>
+					<div>
+						<span class="text-gray-400 font-medium">Mobile Verification</span>
+						<p class="mt-0.5 font-semibold {detail.phone_verified_at ? 'text-emerald-600' : 'text-rose-600'}">
+							{detail.phone_verified_at ? `Verified (${new Date(detail.phone_verified_at).toLocaleString()})` : 'Unverified'}
+						</p>
+					</div>
+					<div>
+						<span class="text-gray-400 font-medium">Registration Source</span>
+						<p class="font-semibold text-gray-700 dark:text-gray-300 mt-0.5">
+							{detail.registration_source || (detail.created_by_admin ? 'Created by Super Admin' : detail.created_by_sp ? 'Created by SP Reseller' : 'Self-Registered')}
+						</p>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -365,74 +393,77 @@
 				</div>
 			</div>
 
+			{#if detail.kyc_rejected_reason}
+				<div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+					<span class="font-bold">Admin Rejection / Resubmission Reason:</span> {detail.kyc_rejected_reason}
+				</div>
+			{/if}
+
 			<div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
-				<!-- Front Side of NID -->
-				<div class="space-y-2">
-					<div class="flex items-center justify-between">
-						<span class="text-xs font-semibold text-gray-700 dark:text-gray-300">Front Side of NID</span>
-						{#if detail.front_nid}
-							<button
-								type="button"
-								onclick={() => (zoomedImage = { src: detail!.front_nid!, title: 'Front Side of NID' })}
-								class="text-[11px] font-semibold text-emerald-600 hover:underline"
-							>
-								Zoom 🔍
-							</button>
-						{/if}
-					</div>
-					<div class="h-52 rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 flex items-center justify-center p-2 overflow-hidden shadow-2xs">
-						{#if detail.front_nid}
-							<img src={detail.front_nid.startsWith('http') ? detail.front_nid : `/storage/${detail.front_nid}`} alt="Front NID" class="max-h-full max-w-full object-contain rounded-lg cursor-pointer" onclick={() => (zoomedImage = { src: detail!.front_nid!, title: 'Front Side of NID' })} />
-						{:else}
-							<span class="text-xs text-gray-400 italic">No document uploaded</span>
-						{/if}
-					</div>
-				</div>
+				<KycDocumentPreview
+					endpoint={`/api/v1/superman/customers/${detail.customer.id}/kyc-files/front_nid`}
+					hasDocument={Boolean(detail.front_nid)}
+					rawValue={detail.front_nid}
+					title="Front Side of NID"
+					emptyText="No document uploaded"
+					onZoom={(doc) => (zoomedImage = doc)}
+				/>
+				<KycDocumentPreview
+					endpoint={`/api/v1/superman/customers/${detail.customer.id}/kyc-files/back_nid`}
+					hasDocument={Boolean(detail.back_nid)}
+					rawValue={detail.back_nid}
+					title="Back Side of NID"
+					emptyText="No document uploaded"
+					onZoom={(doc) => (zoomedImage = doc)}
+				/>
+				<KycDocumentPreview
+					endpoint={`/api/v1/superman/customers/${detail.customer.id}/kyc-files/live_photo`}
+					hasDocument={Boolean(detail.live_photo)}
+					rawValue={detail.live_photo}
+					title="Live Camera Selfie"
+					emptyText="No live photo captured"
+					onZoom={(doc) => (zoomedImage = doc)}
+				/>
+			</div>
+		</div>
 
-				<!-- Back Side of NID -->
-				<div class="space-y-2">
-					<div class="flex items-center justify-between">
-						<span class="text-xs font-semibold text-gray-700 dark:text-gray-300">Back Side of NID</span>
-						{#if detail.back_nid}
-							<button
-								type="button"
-								onclick={() => (zoomedImage = { src: detail!.back_nid!, title: 'Back Side of NID' })}
-								class="text-[11px] font-semibold text-emerald-600 hover:underline"
-							>
-								Zoom 🔍
-							</button>
-						{/if}
-					</div>
-					<div class="h-52 rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 flex items-center justify-center p-2 overflow-hidden shadow-2xs">
-						{#if detail.back_nid}
-							<img src={detail.back_nid.startsWith('http') ? detail.back_nid : `/storage/${detail.back_nid}`} alt="Back NID" class="max-h-full max-w-full object-contain rounded-lg cursor-pointer" onclick={() => (zoomedImage = { src: detail!.back_nid!, title: 'Back Side of NID' })} />
-						{:else}
-							<span class="text-xs text-gray-400 italic">No document uploaded</span>
-						{/if}
-					</div>
+		<!-- Business Information & Trade License -->
+		<div class="rounded-xl bg-white p-6 shadow-xs ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 space-y-5">
+			<h3 class="text-sm font-bold text-gray-900 dark:text-white">Business Information &amp; Trade License</h3>
+			<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+				<div>
+					<span class="text-gray-400 font-medium">Business / Company Name</span>
+					<p class="font-semibold text-gray-900 dark:text-white mt-0.5">{detail.customer.business_name || detail.company_name || '—'}</p>
 				</div>
+				<div>
+					<span class="text-gray-400 font-medium">Trade License Number</span>
+					<p class="font-mono font-semibold text-gray-900 dark:text-white mt-0.5">{detail.trade_license_number || 'Not Submitted'}</p>
+				</div>
+				<div>
+					<span class="text-gray-400 font-medium">Trade License Status</span>
+					<p class="mt-0.5">
+						<span class="rounded px-2 py-0.5 text-[11px] font-bold {detail.trade_license_submitted ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'}">
+							{detail.trade_license_submitted ? 'Submitted' : 'Not Submitted'}
+						</span>
+					</p>
+				</div>
+				<div class="sm:col-span-3">
+					<span class="text-gray-400 font-medium">Business Address</span>
+					<p class="font-semibold text-gray-700 dark:text-gray-300 mt-0.5">{detail.business_address || '—'}</p>
+				</div>
+			</div>
 
-				<!-- Live Selfie -->
-				<div class="space-y-2">
-					<div class="flex items-center justify-between">
-						<span class="text-xs font-semibold text-gray-700 dark:text-gray-300">Live Camera Selfie</span>
-						{#if detail.live_photo}
-							<button
-								type="button"
-								onclick={() => (zoomedImage = { src: detail!.live_photo!, title: 'Live Camera Selfie' })}
-								class="text-[11px] font-semibold text-emerald-600 hover:underline"
-							>
-								Zoom 🔍
-							</button>
-						{/if}
-					</div>
-					<div class="h-52 rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 flex items-center justify-center p-2 overflow-hidden shadow-2xs">
-						{#if detail.live_photo}
-							<img src={detail.live_photo.startsWith('http') ? detail.live_photo : `/storage/${detail.live_photo}`} alt="Selfie" class="max-h-full max-w-full object-contain rounded-lg cursor-pointer" onclick={() => (zoomedImage = { src: detail!.live_photo!, title: 'Live Camera Selfie' })} />
-						{:else}
-							<span class="text-xs text-gray-400 italic">No live photo captured</span>
-						{/if}
-					</div>
+			<div class="border-t border-gray-100 pt-5 dark:border-gray-800">
+				<div class="max-w-2xl">
+					<KycDocumentPreview
+						endpoint={`/api/v1/superman/customers/${detail.customer.id}/kyc-files/trade_license_file`}
+						hasDocument={Boolean(detail.trade_license_file)}
+						rawValue={detail.trade_license_file}
+						title="Trade License Document"
+						emptyText="No trade license document uploaded"
+						heightClass="h-72"
+						onZoom={(doc) => (zoomedImage = doc)}
+					/>
 				</div>
 			</div>
 		</div>
@@ -555,27 +586,9 @@
 </div>
 
 <!-- ============================================================
-     ZOOM IMAGE MODAL
+     ZOOM DOCUMENT MODAL (Image & PDF Preview + Download)
      ============================================================ -->
-{#if zoomedImage}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/80 p-4 backdrop-blur-sm cursor-zoom-out"
-		onclick={() => (zoomedImage = null)}
-		role="button"
-		tabindex="-1"
-		onkeydown={(e) => e.key === 'Escape' && (zoomedImage = null)}
-	>
-		<div class="relative max-h-[90vh] max-w-4xl rounded-2xl overflow-hidden bg-white dark:bg-gray-900 p-2 shadow-2xl" onclick={(e) => e.stopPropagation()} role="dialog">
-			<div class="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-800">
-				<h4 class="text-xs font-bold text-gray-900 dark:text-white">{zoomedImage.title}</h4>
-				<button type="button" onclick={() => (zoomedImage = null)} class="text-xs text-gray-400 hover:text-gray-700">✕ Close</button>
-			</div>
-			<div class="p-3 flex items-center justify-center">
-				<img src={zoomedImage.src.startsWith('http') ? zoomedImage.src : `/storage/${zoomedImage.src}`} alt={zoomedImage.title} class="max-h-[75vh] max-w-full object-contain rounded" />
-			</div>
-		</div>
-	</div>
-{/if}
+<KycDocumentModal doc={zoomedImage} onClose={() => (zoomedImage = null)} />
 
 <!-- ============================================================
      DEPOSIT MODAL

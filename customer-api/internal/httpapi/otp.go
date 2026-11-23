@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -20,6 +22,7 @@ import (
 
 	"smswhiteinfo/customer-api/internal/batch"
 	"smswhiteinfo/customer-api/internal/crypto"
+	"smswhiteinfo/customer-api/internal/email"
 	"smswhiteinfo/customer-api/internal/sms"
 	"smswhiteinfo/customer-api/internal/sms/drivers"
 )
@@ -30,6 +33,25 @@ const (
 	otpMaxAttempts      = 5
 	otpMaxHourlyResends = 5
 )
+
+// ensureOtpSchema makes sure verification_otps has the token column on older
+// PostgreSQL imports (schema_pgsql.sql omitted token) so otpVerify succeeds on
+// both MySQL and PostgreSQL.
+func (server *Server) ensureOtpSchema() {
+	if server.db == nil {
+		return
+	}
+	if server.config.DBDriver == "pg_compat" {
+		_, _ = server.db.Exec("ALTER TABLE verification_otps ADD COLUMN IF NOT EXISTS token VARCHAR(64) NULL")
+	} else {
+		var count int
+		if err := server.db.QueryRow(
+			"SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verification_otps' AND COLUMN_NAME = 'token'",
+		).Scan(&count); err == nil && count == 0 {
+			_, _ = server.db.Exec("ALTER TABLE verification_otps ADD COLUMN token VARCHAR(64) NULL")
+		}
+	}
+}
 
 // otpRequest accepts both the SPA payload (channel/email/phone/otp) and the
 // existing JSON payload (identifier/type/code).
@@ -180,7 +202,7 @@ func (server *Server) otpSend(context fiber.Ctx) error {
 		identifier, targetType,
 	).Scan(&lastSent)
 	if err == nil && lastSent.Valid {
-		if elapsed := time.Since(lastSent.Time); elapsed < otpCooldownSeconds*time.Second {
+		if elapsed := time.Since(lastSent.Time); elapsed >= 0 && elapsed < otpCooldownSeconds*time.Second {
 			remaining := int((otpCooldownSeconds*time.Second - elapsed).Seconds()) + 1
 			if remaining < 1 {
 				remaining = 1
@@ -194,11 +216,12 @@ func (server *Server) otpSend(context fiber.Ctx) error {
 		}
 	}
 
-	// Maximum five resends per identifier per hour (old OtpVerificationService).
+	// Maximum five resends per identifier per hour (portable across MySQL & PostgreSQL).
 	var hourlyCount int
+	oneHourAgo := time.Now().Add(-1 * time.Hour)
 	_ = server.db.QueryRow(
-		"SELECT COUNT(*) FROM verification_otps WHERE identifier = ? AND type = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)",
-		identifier, targetType,
+		"SELECT COUNT(*) FROM verification_otps WHERE identifier = ? AND type = ? AND created_at >= ?",
+		identifier, targetType, oneHourAgo,
 	).Scan(&hourlyCount)
 	if hourlyCount >= otpMaxHourlyResends {
 		return context.Status(http.StatusTooManyRequests).JSON(fiber.Map{
@@ -224,20 +247,38 @@ func (server *Server) otpSend(context fiber.Ctx) error {
 		})
 	}
 
-	expiresAt := time.Now().Add(otpExpiryMinutes * time.Minute)
-	_, err = server.db.Exec(`
+	now := time.Now()
+	expiresAt := now.Add(otpExpiryMinutes * time.Minute)
+	insertRes, err := server.db.Exec(`
 		INSERT INTO verification_otps (identifier, type, otp_hash, attempts, last_sent_at, expires_at, created_at, updated_at)
-		VALUES (?, ?, ?, 0, NOW(), ?, NOW(), NOW())
-	`, identifier, targetType, string(hash), expiresAt)
+		VALUES (?, ?, ?, 0, ?, ?, ?, ?)
+	`, identifier, targetType, string(hash), now, expiresAt, now, now)
 	if err != nil {
 		return databaseError(context, err)
 	}
+	insertedID, _ := insertRes.LastInsertId()
 
+	var deliveryErr error
 	if targetType == "sms" {
-		server.dispatchSignupSMSOTP(identifier, code)
-	} else if server.mailer != nil {
-		body := fmt.Sprintf("<p>Your SMS-Panel verification code is: <b>%s</b>.</p><p>This code will expire in %d minutes.</p>", code, otpExpiryMinutes)
-		_ = server.mailer.SendMail(identifier, "SMS-WhiteInfo Verification Code", body)
+		deliveryErr = server.dispatchSignupSMSOTP(identifier, code)
+	} else {
+		deliveryErr = server.dispatchSignupEmailOTP(identifier, code)
+	}
+
+	if deliveryErr != nil {
+		// Remove the undelivered OTP row so the customer is not locked into a 60s cooldown.
+		if insertedID > 0 {
+			_, _ = server.db.Exec("DELETE FROM verification_otps WHERE id = ?", insertedID)
+		}
+		log.Printf("[OTP %s] All configured gateways failed for %s: %v", strings.ToUpper(targetType), identifier, deliveryErr)
+		failMsg := "Failed to deliver SMS verification code through all configured SMS routes. Please try again later."
+		if targetType == "email" {
+			failMsg = "Failed to deliver verification email through all configured mail servers. Please try again later."
+		}
+		return context.Status(http.StatusBadGateway).JSON(fiber.Map{
+			"success": false,
+			"message": failMsg,
+		})
 	}
 
 	message := "Verification code sent to your mobile number via SMS."
@@ -373,145 +414,432 @@ func (server *Server) isOTPVerified(identifier, targetType, token string) bool {
 	}
 
 	var exists int
+	twoHoursAgo := time.Now().Add(-2 * time.Hour)
 	err := server.db.QueryRow(`
 		SELECT COUNT(*) FROM verification_otps
 		WHERE identifier = ? AND type = ? AND token = ? AND verified_at IS NOT NULL
-		  AND verified_at >= DATE_SUB(NOW(), INTERVAL 2 HOUR)
-	`, normalized, targetType, token).Scan(&exists)
+		  AND verified_at >= ?
+	`, normalized, targetType, token, twoHoursAgo).Scan(&exists)
 
 	return err == nil && exists > 0
 }
 
-func (server *Server) dispatchSignupSMSOTP(phone, code string) {
-	// Old flow tries the configured signup/register HTTP gateways first.
-	if server.dispatchViaSignupGateways(phone, code) {
-		return
-	}
+// dispatchSignupEmailOTP sends the verification email trying all active
+// email_gateways in priority order with automatic failover, then falls back to
+// the .env SMTP mailer if configured. Mirrors Laravel OtpVerificationService.
+func (server *Server) dispatchSignupEmailOTP(recipient, code string) error {
+	subject := fmt.Sprintf("Your Verification Code: %s", code)
+	bodyHTML := email.BuildOtpEmailHTML(code, otpExpiryMinutes)
+	bodyText := fmt.Sprintf("Your SMS WhiteInfo verification code is: %s. Valid for %d minutes.", code, otpExpiryMinutes)
 
-	var gwDriver, gwCreds string
-	err := server.db.QueryRow(`
-		SELECT driver, credentials
-		FROM gateways
-		WHERE is_enabled = 1 AND is_otp_enabled = 1
-		ORDER BY priority ASC, id ASC
-		LIMIT 1
-	`).Scan(&gwDriver, &gwCreds)
-	if err != nil || gwDriver == "" || gwCreds == "" {
-		return
-	}
-
-	enc, err := crypto.NewLaravelEncrypter(os.Getenv("APP_KEY"))
-	if err != nil {
-		return
-	}
-	creds, err := enc.DecryptArray(gwCreds)
-	if err != nil {
-		return
-	}
-	driver, err := drivers.CreateDriver(gwDriver, creds)
-	if err != nil {
-		return
-	}
-
-	message := sms.SmsRequest{
-		To:   phone,
-		Body: fmt.Sprintf("Your SMS WhiteInfo verification code is: %s. Valid for %d minutes.", code, otpExpiryMinutes),
-	}
-	go func() {
-		bgCtx, cancel := stdctx.WithTimeout(stdctx.Background(), 10*time.Second)
-		defer cancel()
-		_, _ = driver.Send(bgCtx, message)
-	}()
+	return server.dispatchEmailWithFailover(recipient, subject, bodyHTML, bodyText, "otp")
 }
 
-func (server *Server) dispatchViaSignupGateways(phone, code string) bool {
+func (server *Server) dispatchEmailWithFailover(recipient, subject, bodyHTML, bodyText, emailType string) error {
+	enc, _ := crypto.NewLaravelEncrypter(os.Getenv("APP_KEY"))
+
+	var errs []string
+	attemptedDBGateway := false
+
 	rows, err := server.db.Query(`
-		SELECT endpoint_url, http_method, bearer_token, sender_id, body_template, phone_format, timeout_seconds
-		FROM signup_register_gateways
-		WHERE is_active = 1
+		SELECT id, COALESCE(name, ''), COALESCE(host, ''), COALESCE(port, 587),
+		       COALESCE(username, ''), COALESCE(password, ''), COALESCE(encryption, 'tls'),
+		       COALESCE(from_address, ''), COALESCE(from_name, ''), COALESCE(priority, 1)
+		FROM email_gateways
+		WHERE is_active = true
+		ORDER BY priority ASC, id ASC
+	`)
+	if err == nil {
+		type emailGwRow struct {
+			id          int64
+			name        string
+			host        string
+			port        int
+			username    string
+			password    string
+			encryption  string
+			fromAddress string
+			fromName    string
+			priority    int
+		}
+		var gateways []emailGwRow
+		for rows.Next() {
+			var g emailGwRow
+			if rows.Scan(&g.id, &g.name, &g.host, &g.port, &g.username, &g.password, &g.encryption, &g.fromAddress, &g.fromName, &g.priority) == nil {
+				gateways = append(gateways, g)
+			}
+		}
+		rows.Close()
+
+		for _, gw := range gateways {
+			if strings.TrimSpace(gw.host) == "" {
+				continue
+			}
+			attemptedDBGateway = true
+
+			plainPassword, decErr := enc.DecryptStringOrPlaintext(gw.password)
+			if decErr != nil {
+				errMsg := fmt.Sprintf("gateway [%s] password decryption failed: %v", gw.name, decErr)
+				log.Printf("[OTP EMAIL] %s", errMsg)
+				errs = append(errs, errMsg)
+				server.logEmailAttempt(recipient, gw.fromAddress, gw.fromName, subject, emailType, bodyHTML, bodyText, &gw.id, gw.name, "smtp", "failed", errMsg)
+				continue
+			}
+
+			fromAddr := strings.TrimSpace(gw.fromAddress)
+			if fromAddr == "" && server.mailer != nil {
+				fromAddr = server.mailer.FromAddress
+			}
+			if fromAddr == "" {
+				fromAddr = "noreply@whiteinfobd.com"
+			}
+			fromName := strings.TrimSpace(gw.fromName)
+			if fromName == "" && server.mailer != nil {
+				fromName = server.mailer.FromName
+			}
+			if fromName == "" {
+				fromName = "SMS WhiteInfo"
+			}
+
+			gwMailer := &email.Mailer{
+				Host:        strings.TrimSpace(gw.host),
+				Port:        gw.port,
+				Username:    strings.TrimSpace(gw.username),
+				Password:    plainPassword,
+				Encryption:  strings.ToLower(strings.TrimSpace(gw.encryption)),
+				FromAddress: fromAddr,
+				FromName:    fromName,
+			}
+
+			if sendErr := gwMailer.SendMail(recipient, subject, bodyHTML); sendErr != nil {
+				errMsg := fmt.Sprintf("gateway [%s] (priority %d, %s:%d) failed: %v", gw.name, gw.priority, gw.host, gw.port, sendErr)
+				log.Printf("[OTP EMAIL] %s — attempting next gateway", errMsg)
+				errs = append(errs, errMsg)
+				server.logEmailAttempt(recipient, fromAddr, fromName, subject, emailType, bodyHTML, bodyText, &gw.id, gw.name, "smtp", "failed", sendErr.Error())
+				continue
+			}
+
+			log.Printf("[OTP EMAIL] Delivered successfully via gateway [%s] (priority %d) to %s", gw.name, gw.priority, recipient)
+			server.logEmailAttempt(recipient, fromAddr, fromName, subject, emailType, bodyHTML, bodyText, &gw.id, gw.name, "smtp", "sent", "")
+			return nil
+		}
+	} else {
+		log.Printf("[OTP EMAIL] Could not query email_gateways: %v", err)
+	}
+
+	// Fallback to .env configured SMTP mailer if present.
+	if server.mailer != nil && strings.TrimSpace(server.mailer.Host) != "" {
+		if sendErr := server.mailer.SendMail(recipient, subject, bodyHTML); sendErr == nil {
+			log.Printf("[OTP EMAIL] Delivered via default system SMTP (%s:%d) to %s", server.mailer.Host, server.mailer.Port, recipient)
+			server.logEmailAttempt(recipient, server.mailer.FromAddress, server.mailer.FromName, subject, emailType, bodyHTML, bodyText, nil, "default", "smtp", "sent", "")
+			return nil
+		} else {
+			errMsg := fmt.Sprintf("default mailer (%s:%d) failed: %v", server.mailer.Host, server.mailer.Port, sendErr)
+			log.Printf("[OTP EMAIL] %s", errMsg)
+			errs = append(errs, errMsg)
+			server.logEmailAttempt(recipient, server.mailer.FromAddress, server.mailer.FromName, subject, emailType, bodyHTML, bodyText, nil, "default", "smtp", "failed", sendErr.Error())
+		}
+	} else if !attemptedDBGateway && strings.EqualFold(server.config.Environment, "testing") {
+		log.Printf("[OTP EMAIL] Testing fallback (no SMTP configured) for %s", recipient)
+		return nil
+	}
+
+	if len(errs) == 0 {
+		return errors.New("no active email gateway configured")
+	}
+	return errors.New(strings.Join(errs, "; "))
+}
+
+func (server *Server) logEmailAttempt(
+	recipient, senderEmail, senderName, subject, emailType, bodyHTML, bodyText string,
+	gatewayID *int64, gatewayName, mailerName, status, errorMsg string,
+) {
+	if server.db == nil {
+		return
+	}
+	var errVal any
+	if errorMsg != "" {
+		errVal = errorMsg
+	}
+	var sentAt any
+	if status == "sent" {
+		sentAt = time.Now()
+	}
+	_, _ = server.db.Exec(`
+		INSERT INTO email_logs
+			(recipient_email, sender_email, sender_name, subject, type, body_html, body_text,
+			 gateway_id, gateway_name, mailer, status, error_message, sent_at, created_at, updated_at)
+		VALUES (?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, NOW(), NOW())
+	`, recipient, senderEmail, senderName, subject, emailType, bodyHTML, bodyText,
+		gatewayID, gatewayName, mailerName, status, errVal, sentAt)
+}
+
+// dispatchSignupSMSOTP sends the SMS OTP trying signup_register_gateways first,
+// then all enabled OTP SMS gateways in priority order, confirming real delivery.
+func (server *Server) dispatchSignupSMSOTP(phone, code string) error {
+	var errs []string
+
+	// Stage 1: Try configured HTTP signup register gateways in priority order.
+	if ok, gwErrs := server.dispatchViaSignupGateways(phone, code); ok {
+		return nil
+	} else {
+		errs = append(errs, gwErrs...)
+	}
+
+	// Stage 2: Failover to enabled OTP SMS gateways in priority order.
+	rows, err := server.db.Query(`
+		SELECT id, COALESCE(name, ''), COALESCE(driver, ''), COALESCE(credentials, ''), COALESCE(priority, 1)
+		FROM gateways
+		WHERE is_enabled = true AND is_otp_enabled = true AND deleted_at IS NULL
 		ORDER BY priority ASC, id ASC
 	`)
 	if err != nil {
-		return false
+		errs = append(errs, fmt.Sprintf("failed querying OTP gateways: %v", err))
+		return errors.New(strings.Join(errs, "; "))
 	}
-	defer rows.Close()
+
+	type smsGwRow struct {
+		id       int64
+		name     string
+		driver   string
+		creds    string
+		priority int
+	}
+	var gateways []smsGwRow
+	for rows.Next() {
+		var g smsGwRow
+		if rows.Scan(&g.id, &g.name, &g.driver, &g.creds, &g.priority) == nil {
+			gateways = append(gateways, g)
+		}
+	}
+	rows.Close()
 
 	enc, encErr := crypto.NewLaravelEncrypter(os.Getenv("APP_KEY"))
+	body := fmt.Sprintf("Your SMS WhiteInfo verification code is: %s. Valid for %d minutes.", code, otpExpiryMinutes)
 
-	for rows.Next() {
-		var endpoint, method, tokenCipher, senderID, bodyTemplate, phoneFormat string
-		var timeoutSeconds int
-		if rows.Scan(&endpoint, &method, &tokenCipher, &senderID, &bodyTemplate, &phoneFormat, &timeoutSeconds) != nil {
+	for _, gw := range gateways {
+		if gw.driver == "" {
+			continue
+		}
+		var creds map[string]any
+		if strings.TrimSpace(gw.creds) != "" {
+			if encErr != nil {
+				errs = append(errs, fmt.Sprintf("gateway [%s] APP_KEY unavailable: %v", gw.name, encErr))
+				continue
+			}
+			var decErr error
+			creds, decErr = enc.DecryptArray(gw.creds)
+			if decErr != nil {
+				errMsg := fmt.Sprintf("gateway [%s] credentials decrypt failed: %v", gw.name, decErr)
+				log.Printf("[OTP SMS] %s", errMsg)
+				errs = append(errs, errMsg)
+				continue
+			}
+		} else {
+			creds = map[string]any{}
+		}
+
+		drv, drvErr := drivers.CreateDriver(gw.driver, creds)
+		if drvErr != nil {
+			errMsg := fmt.Sprintf("gateway [%s] driver [%s] init failed: %v", gw.name, gw.driver, drvErr)
+			log.Printf("[OTP SMS] %s", errMsg)
+			errs = append(errs, errMsg)
 			continue
 		}
 
-		bearerToken := ""
-		if encErr == nil && tokenCipher != "" {
-			if decrypted, decErr := enc.DecryptString(tokenCipher); decErr == nil {
-				bearerToken = decrypted
-			}
+		senderID := firstNonEmptyCredential(creds, "cli", "bill_msisdn", "default_sender_id", "sender_id", "from")
+		message := sms.SmsRequest{
+			To:   phone,
+			Body: body,
+			From: senderID,
 		}
 
-		body := strings.ReplaceAll(bodyTemplate, "{otp}", code)
+		ctx, cancel := stdctx.WithTimeout(stdctx.Background(), 15*time.Second)
+		resp, sendErr := drv.Send(ctx, message)
+		cancel()
+
+		if sendErr != nil {
+			errMsg := fmt.Sprintf("gateway [%s] (%s) send error: %v", gw.name, gw.driver, sendErr)
+			log.Printf("[OTP SMS] %s — attempting next gateway", errMsg)
+			errs = append(errs, errMsg)
+			continue
+		}
+		if !resp.Successful {
+			errMsg := fmt.Sprintf("gateway [%s] (%s) rejected SMS: %s", gw.name, gw.driver, resp.ErrorMessage)
+			log.Printf("[OTP SMS] %s — attempting next gateway", errMsg)
+			errs = append(errs, errMsg)
+			continue
+		}
+
+		msgID := ""
+		if resp.GatewayMessageId != nil {
+			msgID = *resp.GatewayMessageId
+		}
+		log.Printf("[OTP SMS] Delivered successfully via gateway [%s] (priority %d, driver %s, msg_id=%s) to %s", gw.name, gw.priority, gw.driver, msgID, phone)
+		return nil
+	}
+
+	if len(errs) == 0 && strings.EqualFold(server.config.Environment, "testing") {
+		return nil
+	}
+	if len(errs) == 0 {
+		return errors.New("no active SMS OTP gateway configured")
+	}
+	return errors.New(strings.Join(errs, "; "))
+}
+
+func firstNonEmptyCredential(creds map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if raw, ok := creds[k]; ok && raw != nil {
+			if s := strings.TrimSpace(fmt.Sprintf("%v", raw)); s != "" && s != "<nil>" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func (server *Server) dispatchViaSignupGateways(phone, code string) (bool, []string) {
+	rows, err := server.db.Query(`
+		SELECT id, COALESCE(name, ''), endpoint_url, http_method, COALESCE(bearer_token, ''),
+		       COALESCE(sender_id, ''), body_template, phone_format, timeout_seconds, priority
+		FROM signup_register_gateways
+		WHERE is_active = true
+		ORDER BY priority ASC, id ASC
+	`)
+	if err != nil {
+		return false, []string{fmt.Sprintf("signup_register_gateways query error: %v", err)}
+	}
+
+	type sgRow struct {
+		id             int64
+		name           string
+		endpoint       string
+		method         string
+		tokenCipher    string
+		senderID       string
+		bodyTemplate   string
+		phoneFormat    string
+		timeoutSeconds int
+		priority       int
+	}
+	var gateways []sgRow
+	for rows.Next() {
+		var g sgRow
+		if rows.Scan(&g.id, &g.name, &g.endpoint, &g.method, &g.tokenCipher, &g.senderID, &g.bodyTemplate, &g.phoneFormat, &g.timeoutSeconds, &g.priority) == nil {
+			gateways = append(gateways, g)
+		}
+	}
+	rows.Close()
+
+	enc, _ := crypto.NewLaravelEncrypter(os.Getenv("APP_KEY"))
+	var errs []string
+
+	for _, gw := range gateways {
+		bearerToken, decErr := enc.DecryptStringOrPlaintext(gw.tokenCipher)
+		if decErr != nil {
+			errMsg := fmt.Sprintf("signup gateway [%s] bearer_token decrypt failed: %v", gw.name, decErr)
+			log.Printf("[OTP SMS] %s", errMsg)
+			errs = append(errs, errMsg)
+			continue
+		}
+
+		body := strings.ReplaceAll(gw.bodyTemplate, "{otp}", code)
 		body = strings.ReplaceAll(body, "{minutes}", fmt.Sprintf("%d", otpExpiryMinutes))
-		numbers := formatSignupGatewayPhone(phone, phoneFormat)
+		numbers := formatSignupGatewayPhone(phone, gw.phoneFormat)
 
 		payload := map[string]string{
-			"sender_id": senderID,
+			"sender_id": gw.senderID,
 			"numbers":   numbers,
 			"body":      body,
 		}
 
-		timeout := time.Duration(timeoutSeconds) * time.Second
+		timeout := time.Duration(gw.timeoutSeconds) * time.Second
 		if timeout <= 0 {
-			timeout = 10 * time.Second
+			timeout = 15 * time.Second
 		}
 		client := &http.Client{Timeout: timeout}
 
-		var request *http.Request
-		var reqErr error
-		if strings.EqualFold(method, "GET") {
-			parsed, parseErr := url.Parse(endpoint)
-			if parseErr != nil {
+		// Retry transient failures matching Laravel SignupRegisterGatewaySender retry([100ms, 500ms]).
+		retryDelays := []time.Duration{0, 150 * time.Millisecond, 500 * time.Millisecond}
+		var lastErr string
+		for attempt, delay := range retryDelays {
+			if delay > 0 {
+				time.Sleep(delay)
+			}
+
+			var request *http.Request
+			var reqErr error
+			if strings.EqualFold(gw.method, "GET") {
+				parsed, parseErr := url.Parse(gw.endpoint)
+				if parseErr != nil {
+					lastErr = fmt.Sprintf("invalid endpoint URL: %v", parseErr)
+					break
+				}
+				query := parsed.Query()
+				for key, value := range payload {
+					query.Set(key, value)
+				}
+				parsed.RawQuery = query.Encode()
+				request, reqErr = http.NewRequest(http.MethodGet, parsed.String(), nil)
+			} else {
+				encoded, marshalErr := json.Marshal(payload)
+				if marshalErr != nil {
+					lastErr = fmt.Sprintf("payload marshal error: %v", marshalErr)
+					break
+				}
+				request, reqErr = http.NewRequest(http.MethodPost, gw.endpoint, bytes.NewReader(encoded))
+				if request != nil {
+					request.Header.Set("Content-Type", "application/json")
+				}
+			}
+			if reqErr != nil || request == nil {
+				lastErr = fmt.Sprintf("request build error: %v", reqErr)
+				break
+			}
+
+			request.Header.Set("Accept", "application/json")
+			if bearerToken != "" {
+				request.Header.Set("Authorization", "Bearer "+bearerToken)
+			}
+
+			response, sendErr := client.Do(request)
+			if sendErr != nil {
+				lastErr = fmt.Sprintf("network error (attempt %d): %v", attempt+1, sendErr)
 				continue
 			}
-			query := parsed.Query()
-			for key, value := range payload {
-				query.Set(key, value)
+
+			respBody, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+			_ = response.Body.Close()
+
+			if response.StatusCode >= 200 && response.StatusCode < 300 {
+				// Reject explicit application-level failure payloads even on 200 OK.
+				var parsedResp map[string]any
+				if json.Unmarshal(respBody, &parsedResp) == nil {
+					if succ, has := parsedResp["success"].(bool); has && !succ {
+						lastErr = fmt.Sprintf("HTTP %d returned success=false: %s", response.StatusCode, strings.TrimSpace(string(respBody)))
+						break
+					}
+				}
+				log.Printf("[OTP SMS] Delivered successfully via signup register gateway [%s] (priority %d, HTTP %d) to %s", gw.name, gw.priority, response.StatusCode, phone)
+				return true, nil
 			}
-			parsed.RawQuery = query.Encode()
-			request, reqErr = http.NewRequest(http.MethodGet, parsed.String(), nil)
-		} else {
-			encoded, marshalErr := json.Marshal(payload)
-			if marshalErr != nil {
-				continue
+
+			lastErr = fmt.Sprintf("HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(respBody)))
+			if response.StatusCode < 500 && response.StatusCode != http.StatusTooManyRequests {
+				// Don't retry 4xx auth/validation errors.
+				break
 			}
-			request, reqErr = http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(encoded))
-			if request != nil {
-				request.Header.Set("Content-Type", "application/json")
-			}
-		}
-		if reqErr != nil || request == nil {
-			continue
 		}
 
-		request.Header.Set("Accept", "application/json")
-		if bearerToken != "" {
-			request.Header.Set("Authorization", "Bearer "+bearerToken)
-		}
-
-		response, sendErr := client.Do(request)
-		if sendErr != nil {
-			continue
-		}
-		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-		_ = response.Body.Close()
-		if response.StatusCode >= 200 && response.StatusCode < 300 {
-			return true
+		if lastErr != "" {
+			errMsg := fmt.Sprintf("signup gateway [%s] (priority %d) failed: %s", gw.name, gw.priority, lastErr)
+			log.Printf("[OTP SMS] %s — attempting next gateway", errMsg)
+			errs = append(errs, errMsg)
 		}
 	}
 
-	return false
+	return false, errs
 }
 
 func formatSignupGatewayPhone(phone, format string) string {

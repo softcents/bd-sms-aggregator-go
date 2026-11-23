@@ -62,9 +62,16 @@ func (server *Server) App() *fiber.App {
 		return c.Next()
 	})
 
+	origins := []string{"http://localhost:5173", "http://127.0.0.1:5173"}
+	for _, o := range strings.Split(server.config.FrontendOrigin, ",") {
+		if tr := strings.TrimSpace(o); tr != "" {
+			origins = append(origins, tr)
+		}
+	}
 	app.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{server.config.FrontendOrigin},
+		AllowOrigins:     origins,
 		AllowHeaders:     []string{"Authorization", "Content-Type"},
+		ExposeHeaders:    []string{"Content-Disposition", "Content-Type"},
 		AllowMethods:     []string{"GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"},
 		AllowCredentials: true,
 	}))
@@ -104,6 +111,7 @@ func (server *Server) App() *fiber.App {
 
 	// KYC review (customers created by this SP)
 	protected.Get("/kyc", server.requirePermission("customers.view"), server.kycList)
+	protected.Get("/kyc/:id/files/:field", server.requirePermission("customers.view"), server.streamSPCustomerKycFile)
 	protected.Post("/kyc/:id/verify", server.requirePermission("customers.edit"), server.kycVerify)
 	protected.Post("/kyc/:id/reject", server.requirePermission("customers.edit"), server.kycReject)
 

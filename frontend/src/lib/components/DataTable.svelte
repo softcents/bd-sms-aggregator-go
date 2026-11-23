@@ -11,6 +11,8 @@
 </script>
 
 <script lang="ts" generics="T">
+	import { rowDetailAttr } from '$lib/row-detail.js';
+
 	interface Props<R> {
 		columns: Column<R>[];
 		rows: R[];
@@ -159,6 +161,7 @@
 				{#snippet dataRow(row: T, index: number)}
 					<tr
 						class="transition hover:bg-gray-50/75 dark:hover:bg-gray-800/50 {onRowClick ? 'cursor-pointer' : ''}"
+						data-record={rowDetailAttr(row)}
 						onclick={() => onRowClick?.(row)}
 						onkeydown={(e) => { if (onRowClick && e.key === 'Enter') onRowClick(row); }}
 						tabindex={onRowClick ? 0 : undefined}

@@ -22,6 +22,7 @@ type Config struct {
 	Database         mysql.Config
 	DBDriver         string
 	DBDSN            string
+	StoragePath      string
 }
 
 func Load() (Config, error) {
@@ -74,6 +75,14 @@ func Load() (Config, error) {
 		dbDSN = databaseConfig.FormatDSN()
 	}
 
+	storagePath := os.Getenv("STORAGE_PATH")
+	if storagePath == "" {
+		storagePath = os.Getenv("KYC_STORAGE_PATH")
+	}
+	if storagePath == "" {
+		storagePath = "./storage/app/private"
+	}
+
 	return Config{
 		Address:          value("SP_API_ADDR", "127.0.0.1:8083"),
 		Environment:      value("SP_API_ENV", "development"),
@@ -85,6 +94,7 @@ func Load() (Config, error) {
 		Database:         *databaseConfig,
 		DBDriver:         dbDriver,
 		DBDSN:            dbDSN,
+		StoragePath:      storagePath,
 	}, nil
 }
 

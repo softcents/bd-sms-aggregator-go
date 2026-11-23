@@ -286,47 +286,91 @@ func (s *KycService) StreamKycFile(c fiber.Ctx) error {
 	userParam := c.Params("user")
 	field := c.Params("field")
 
-	allowedFields := map[string]bool{
-		"front_nid":          true,
-		"back_nid":           true,
-		"live_photo":         true,
-		"trade_license_file": true,
-	}
-
-	if !allowedFields[field] {
+	var query string
+	var allowPDF bool
+	switch field {
+	case "front_nid":
+		query = "SELECT front_nid FROM users WHERE id = ?"
+	case "back_nid":
+		query = "SELECT back_nid FROM users WHERE id = ?"
+	case "live_photo":
+		query = "SELECT live_photo FROM users WHERE id = ?"
+	case "trade_license_file":
+		query = "SELECT trade_license_file FROM users WHERE id = ?"
+		allowPDF = true
+	default:
 		return c.Status(http.StatusNotFound).SendString("File not found.")
 	}
 
 	var relPath sql.NullString
-	err := s.db.QueryRowContext(c.Context(), fmt.Sprintf("SELECT %s FROM users WHERE id = ?", field), userParam).Scan(&relPath)
-	if err != nil || !relPath.Valid || relPath.String == "" {
+	err := s.db.QueryRowContext(c.Context(), query, userParam).Scan(&relPath)
+	if err != nil || !relPath.Valid || strings.TrimSpace(relPath.String) == "" {
 		return c.Status(http.StatusNotFound).SendString("File not found.")
 	}
 
-	rawPath := relPath.String
-	// Prevent path traversal
-	if strings.Contains(rawPath, "..") {
+	rawPath := strings.TrimSpace(relPath.String)
+	if strings.Contains(rawPath, "..") || strings.ContainsRune(rawPath, '\x00') {
 		return c.Status(http.StatusNotFound).SendString("File not found.")
 	}
 
-	// Normalize if path in DB includes legacy "storage/app/private/" or "app/private/"
-	normalized := strings.TrimPrefix(rawPath, "storage/app/private/")
-	normalized = strings.TrimPrefix(normalized, "app/private/")
-	normalized = strings.TrimPrefix(normalized, "/")
-
-	fullPath := normalized
-	if !filepath.IsAbs(fullPath) {
-		fullPath = filepath.Join(s.storageRoot, normalized)
+	// Normalize if path in DB includes legacy prefixes
+	normalized := strings.ReplaceAll(rawPath, "\\", "/")
+	for _, prefix := range []string{
+		"/storage/app/private/", "storage/app/private/",
+		"/storage/app/public/", "storage/app/public/",
+		"/app/private/", "app/private/",
+		"/storage/", "storage/",
+	} {
+		if strings.HasPrefix(normalized, prefix) {
+			normalized = strings.TrimPrefix(normalized, prefix)
+			break
+		}
 	}
-
-	// Verify that the resolved path is within storageRoot to prevent traversal
-	cleanRoot := filepath.Clean(s.storageRoot)
-	cleanPath := filepath.Clean(fullPath)
-	if !strings.HasPrefix(cleanPath, cleanRoot) {
+	normalized = strings.TrimLeft(normalized, "/")
+	if normalized == "" || strings.Contains(normalized, ":") {
 		return c.Status(http.StatusNotFound).SendString("File not found.")
 	}
 
-	if _, err := os.Stat(cleanPath); os.IsNotExist(err) {
+	cleanRoot, err := filepath.Abs(s.storageRoot)
+	if err != nil {
+		return c.Status(http.StatusNotFound).SendString("File not found.")
+	}
+	cleanRoot = filepath.Clean(cleanRoot)
+	cleanPath, err := filepath.Abs(filepath.Join(cleanRoot, filepath.FromSlash(normalized)))
+	if err != nil {
+		return c.Status(http.StatusNotFound).SendString("File not found.")
+	}
+	cleanPath = filepath.Clean(cleanPath)
+
+	rel, relErr := filepath.Rel(cleanRoot, cleanPath)
+	if relErr != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.IsAbs(rel) {
+		return c.Status(http.StatusNotFound).SendString("File not found.")
+	}
+	rootWithSep := cleanRoot + string(os.PathSeparator)
+	if !strings.HasPrefix(strings.ToLower(cleanPath), strings.ToLower(rootWithSep)) {
+		return c.Status(http.StatusNotFound).SendString("File not found.")
+	}
+
+	info, statErr := os.Stat(cleanPath)
+	if statErr != nil || !info.Mode().IsRegular() {
+		// Fallback to database kyc_document_blobs if available
+		var blobFilename, blobMime, blobB64 string
+		if blobErr := s.db.QueryRowContext(
+			c.Context(),
+			"SELECT filename, mime_type, content_base64 FROM kyc_document_blobs WHERE user_id = ? AND field = ? LIMIT 1",
+			userParam, field,
+		).Scan(&blobFilename, &blobMime, &blobB64); blobErr == nil && blobB64 != "" {
+			if decoded, decErr := base64.StdEncoding.DecodeString(strings.TrimSpace(blobB64)); decErr == nil && len(decoded) > 0 {
+				mimeType := http.DetectContentType(decoded)
+				if allowPDF && len(decoded) >= 5 && string(decoded[:5]) == "%PDF-" {
+					mimeType = "application/pdf"
+				}
+				c.Set("Cache-Control", "private, no-store")
+				c.Set("X-Content-Type-Options", "nosniff")
+				c.Set("Content-Type", mimeType)
+				return c.Status(http.StatusOK).Send(decoded)
+			}
+		}
 		return c.Status(http.StatusNotFound).SendString("File not found on storage.")
 	}
 
@@ -334,12 +378,14 @@ func (s *KycService) StreamKycFile(c fiber.Ctx) error {
 	c.Set("X-Content-Type-Options", "nosniff")
 
 	lower := strings.ToLower(cleanPath)
-	if strings.HasSuffix(lower, ".pdf") {
+	if allowPDF && strings.HasSuffix(lower, ".pdf") {
 		c.Set("Content-Type", "application/pdf")
 	} else if strings.HasSuffix(lower, ".png") {
 		c.Set("Content-Type", "image/png")
 	} else if strings.HasSuffix(lower, ".jpg") || strings.HasSuffix(lower, ".jpeg") {
 		c.Set("Content-Type", "image/jpeg")
+	} else if strings.HasSuffix(lower, ".webp") {
+		c.Set("Content-Type", "image/webp")
 	}
 
 	return c.SendFile(cleanPath)

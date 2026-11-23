@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"golang.org/x/crypto/bcrypt"
 	"smswhiteinfo/customer-api/internal/config"
+	"smswhiteinfo/customer-api/internal/crypto"
 )
 
 func TestOTPLifecycle_Cooldown_Attempts_Expiry(t *testing.T) {
@@ -132,5 +135,89 @@ func TestOTPLifecycle_Cooldown_Attempts_Expiry(t *testing.T) {
 	_ = db.QueryRowContext(ctx, "SELECT verified_at FROM verification_otps WHERE identifier = ?", testPhone).Scan(&verifiedAt)
 	if !verifiedAt.Valid {
 		t.Errorf("Expected verified_at to be populated in DB after successful verification")
+	}
+}
+
+func TestSignupGatewaySMSOTPDeliveryWithLaravelEncryptedToken(t *testing.T) {
+	db, err := sql.Open("mysql", "root:@tcp(127.0.0.1:3306)/sms_panel_scratch?parseTime=true")
+	if err != nil {
+		t.Skip("Scratch DB not available")
+	}
+	defer db.Close()
+	if err := db.Ping(); err != nil {
+		t.Skip("Scratch DB not pingable")
+	}
+
+	appKey := "base64:sx5KF4L3SBkmubxoILg5gPFHlVZ+qFollNm2Yr86nco="
+	t.Setenv("APP_KEY", appKey)
+	enc, err := crypto.NewLaravelEncrypter(appKey)
+	if err != nil {
+		t.Fatalf("encrypter init failed: %v", err)
+	}
+
+	// Simulate Laravel 'encrypted' cast (PHP-serialized string)
+	rawToken := "99|whiteinfo_live_otp_token_xyz"
+	phpSerialized := fmt.Sprintf(`s:%d:"%s";`, len(rawToken), rawToken)
+	encryptedToken, err := enc.Encrypt([]byte(phpSerialized))
+	if err != nil {
+		t.Fatalf("encrypt failed: %v", err)
+	}
+
+	var attempts atomic.Int32
+	var gotAuth string
+	var gotPayload map[string]string
+
+	mockGateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := attempts.Add(1)
+		if n == 1 {
+			// Verify retry on transient 503
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"message":"temporary overload"}`))
+			return
+		}
+		gotAuth = r.Header.Get("Authorization")
+		_ = json.NewDecoder(r.Body).Decode(&gotPayload)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":true,"message":"SMS queued"}`))
+	}))
+	defer mockGateway.Close()
+
+	// Insert temporary highest-priority (priority=0) signup gateway in scratch DB
+	res, err := db.Exec(`
+		INSERT INTO signup_register_gateways
+			(name, endpoint_url, http_method, bearer_token, sender_id, body_template, phone_format, timeout_seconds, priority, is_active, created_at, updated_at)
+		VALUES ('Mock Test OTP GW', ?, 'POST', ?, '8809639228866', 'Your SMS WhiteInfo verification code is: {otp}. Valid for {minutes} minutes.', 'local_bd', 5, 0, 1, NOW(), NOW())
+	`, mockGateway.URL, encryptedToken)
+	if err != nil {
+		t.Fatalf("failed inserting mock signup gateway: %v", err)
+	}
+	gwID, _ := res.LastInsertId()
+	defer func() {
+		_, _ = db.Exec("DELETE FROM signup_register_gateways WHERE id = ?", gwID)
+	}()
+
+	srv := New(config.Config{
+		JWTSecret: []byte("01234567890123456789012345678901"),
+	}, db)
+
+	ok, errs := srv.dispatchViaSignupGateways("+8801734544744", "654321")
+	if !ok {
+		t.Fatalf("expected signup gateway SMS delivery to succeed, got errors: %v", errs)
+	}
+	if attempts.Load() != 2 {
+		t.Errorf("expected 2 attempts (1 transient 503 + 1 retry), got %d", attempts.Load())
+	}
+	if gotAuth != "Bearer "+rawToken {
+		t.Errorf("expected unwrapped Bearer token %q, got %q", "Bearer "+rawToken, gotAuth)
+	}
+	if gotPayload["numbers"] != "01734544744" {
+		t.Errorf("expected local_bd formatted phone 01734544744, got %q", gotPayload["numbers"])
+	}
+	if gotPayload["sender_id"] != "8809639228866" {
+		t.Errorf("expected sender_id 8809639228866, got %q", gotPayload["sender_id"])
+	}
+	if !strings.Contains(gotPayload["body"], "654321") || !strings.Contains(gotPayload["body"], "10 minutes") {
+		t.Errorf("unexpected rendered SMS body: %q", gotPayload["body"])
 	}
 }

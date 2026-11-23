@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { spApi, SpApiError } from '$lib/sp-api.js';
 	import { spAuth } from '$lib/stores/spAuth.svelte.js';
+	import KycDocumentPreview, { type KycZoomDocument } from '$lib/components/common/KycDocumentPreview.svelte';
+	import KycDocumentModal from '$lib/components/common/KycDocumentModal.svelte';
 
 	interface KYCItem {
 		id: number;
@@ -26,6 +28,7 @@
 	let success = $state('');
 	let statusFilter = $state('awaiting_sp_verification');
 	let active = $state<KYCItem | null>(null);
+	let zoomedDoc = $state<KycZoomDocument | null>(null);
 	let rejecting = $state(false);
 	let rejectReason = $state('');
 	let rejectFields = $state<string[]>([]);
@@ -202,18 +205,23 @@
 						<div><p class="text-gray-400">Trade License</p><p class="font-mono font-semibold text-gray-900 dark:text-white">{active.trade_license_number || '—'}</p></div>
 						<div><p class="text-gray-400">Status</p><p class="font-semibold text-gray-900 dark:text-white">{active.kyc_status}</p></div>
 					</div>
-					<div class="grid gap-3 sm:grid-cols-2">
-						{#each [{ label: 'NID Front', src: active.front_nid }, { label: 'NID Back', src: active.back_nid }, { label: 'Live Selfie', src: active.live_photo }, { label: 'Trade License', src: active.trade_license_file }] as doc}
-							<div>
-								<p class="mb-1 text-gray-400">{doc.label}</p>
-								{#if doc.src}
-									<a href={doc.src} target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-										<img src={doc.src} alt={doc.label} class="h-32 w-full object-cover" />
-									</a>
-								{:else}
-									<p class="rounded-lg border border-dashed border-gray-200 p-4 text-center text-gray-400 dark:border-gray-700">Not uploaded</p>
-								{/if}
-							</div>
+					<div class="grid gap-4 sm:grid-cols-2">
+						{#each [
+							{ label: 'NID Front', field: 'front_nid', src: active.front_nid },
+							{ label: 'NID Back', field: 'back_nid', src: active.back_nid },
+							{ label: 'Live Selfie', field: 'live_photo', src: active.live_photo },
+							{ label: 'Trade License Document', field: 'trade_license_file', src: active.trade_license_file }
+						] as doc}
+							<KycDocumentPreview
+								apiClient="sp"
+								endpoint={`/api/v1/sp/kyc/${active.id}/files/${doc.field}`}
+								hasDocument={Boolean(doc.src)}
+								rawValue={doc.src}
+								title={doc.label}
+								emptyText="Not uploaded"
+								heightClass="h-44"
+								onZoom={(d) => (zoomedDoc = d)}
+							/>
 						{/each}
 					</div>
 					{#if active.kyc_rejected_reason}
@@ -230,3 +238,5 @@
 		</div>
 	</div>
 {/if}
+
+<KycDocumentModal doc={zoomedDoc} onClose={() => (zoomedDoc = null)} />

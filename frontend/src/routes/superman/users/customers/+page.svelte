@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { supermanApi } from '$lib/superman-api.js';
 	import ExportDropdown from '$lib/components/common/ExportDropdown.svelte';
+	import KycDocumentPreview, { type KycZoomDocument } from '$lib/components/common/KycDocumentPreview.svelte';
+	import KycDocumentModal from '$lib/components/common/KycDocumentModal.svelte';
 	import type { ExportColumn } from '$lib/utils/export.js';
 
 	interface Customer {
@@ -74,10 +76,23 @@
 	let regUntil = $state('');
 	let searchQuery = $state('');
 
-	// Pagination state
+	// Pagination & Sorting state
 	let currentPage = $state(1);
 	let perPage = $state(10);
 	let totalRecords = $state(0);
+	let sortKey = $state('created_at');
+	let sortDir = $state<'asc' | 'desc'>('desc');
+
+	function toggleSort(key: string) {
+		if (sortKey === key) {
+			sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+		} else {
+			sortKey = key;
+			sortDir = key === 'balance' || key === 'last_login_at' ? 'desc' : 'asc';
+		}
+		currentPage = 1;
+		void loadCustomers();
+	}
 
 	let customers = $state<Customer[]>([]);
 	let tariffPlans = $state<TariffPlan[]>([]);
@@ -113,6 +128,7 @@
 	let viewModalOpen = $state(false);
 	let detailLoading = $state(false);
 	let currentDetail = $state<CustomerDetail | null>(null);
+	let zoomedDoc = $state<KycZoomDocument | null>(null);
 
 	let editModalOpen = $state(false);
 	let editCustomerData = $state({
@@ -176,6 +192,10 @@
 			if (balanceRange !== 'all') params.set('balance_range', balanceRange);
 			if (regFrom) params.set('registered_from', regFrom);
 			if (regUntil) params.set('registered_until', regUntil);
+			if (sortKey) {
+				params.set('sort', sortKey);
+				params.set('dir', sortDir);
+			}
 
 			const response = await supermanApi.get<{
 				data: Customer[];
@@ -682,39 +702,64 @@
 			<table class="w-full text-xs text-left">
 				<thead class="bg-gray-50/75 dark:bg-gray-800/50 border-b border-gray-200/80 dark:border-gray-800 text-[10px] uppercase font-bold text-gray-500 dark:text-gray-400 tracking-wider">
 					<tr>
-						<th class="px-4 py-3">
-							<span class="inline-flex items-center gap-1 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200">
+						<th class="whitespace-nowrap px-4 py-3">LOGIN AS</th>
+						<th class="whitespace-nowrap px-4 py-3 cursor-pointer select-none" onclick={() => toggleSort('business_name')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
+								COMPANY NAME
+								<span class="text-gray-400">{sortKey === 'business_name' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
+							</span>
+						</th>
+						<th class="whitespace-nowrap px-4 py-3 text-right cursor-pointer select-none" onclick={() => toggleSort('balance')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
+								BALANCE
+								<span class="text-gray-400">{sortKey === 'balance' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
+							</span>
+						</th>
+						<th class="whitespace-nowrap px-4 py-3 cursor-pointer select-none" onclick={() => toggleSort('name')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
+								NAME
+								<span class="text-gray-400">{sortKey === 'name' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
+							</span>
+						</th>
+						<th class="whitespace-nowrap px-4 py-3 cursor-pointer select-none" onclick={() => toggleSort('email')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
+								EMAIL
+								<span class="text-gray-400">{sortKey === 'email' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
+							</span>
+						</th>
+						<th class="whitespace-nowrap px-4 py-3 cursor-pointer select-none" onclick={() => toggleSort('phone')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
 								PHONE
-								<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+								<span class="text-gray-400">{sortKey === 'phone' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
 							</span>
 						</th>
-						<th class="px-4 py-3">TARIFF</th>
-						<th class="px-4 py-3">NID NUMBER</th>
-						<th class="px-4 py-3">
-							<span class="inline-flex items-center gap-1 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200">
+						<th class="whitespace-nowrap px-4 py-3">TARIFF</th>
+						<th class="whitespace-nowrap px-4 py-3">NID NUMBER</th>
+						<th class="whitespace-nowrap px-4 py-3 cursor-pointer select-none" onclick={() => toggleSort('kyc_status')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
 								KYC STATUS
-								<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+								<span class="text-gray-400">{sortKey === 'kyc_status' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
 							</span>
 						</th>
-						<th class="px-4 py-3">
-							<span class="inline-flex items-center gap-1 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200">
+						<th class="whitespace-nowrap px-4 py-3 cursor-pointer select-none" onclick={() => toggleSort('status')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
 								ACCOUNT STATUS
-								<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+								<span class="text-gray-400">{sortKey === 'status' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
 							</span>
 						</th>
-						<th class="px-4 py-3">
-							<span class="inline-flex items-center gap-1 cursor-pointer hover:text-gray-700 dark:hover:text-gray-200">
+						<th class="whitespace-nowrap px-4 py-3 cursor-pointer select-none" onclick={() => toggleSort('last_login_at')}>
+							<span class="inline-flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-200">
 								LAST LOGIN
-								<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+								<span class="text-gray-400">{sortKey === 'last_login_at' ? (sortDir === 'asc' ? '▲' : '▼') : '⌄'}</span>
 							</span>
 						</th>
-						<th class="px-4 py-3 text-right">ACTIONS</th>
+						<th class="whitespace-nowrap px-4 py-3 text-right">ACTIONS</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-gray-100 dark:divide-gray-800">
 					{#if loading && customers.length === 0}
 						<tr>
-							<td colspan="7" class="py-12 text-center text-xs text-gray-500">
+							<td colspan="12" class="py-12 text-center text-xs text-gray-500">
 								<div class="flex items-center justify-center gap-2">
 									<div class="h-4 w-4 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent"></div>
 									<span>Loading customers...</span>
@@ -723,7 +768,7 @@
 						</tr>
 					{:else if customers.length === 0}
 						<tr>
-							<td colspan="7" class="py-12 text-center text-xs text-gray-500">
+							<td colspan="12" class="py-12 text-center text-xs text-gray-500">
 								No customers found matching the selected filters.
 							</td>
 						</tr>
@@ -733,17 +778,45 @@
 								onclick={(e) => handleRowClick(c, e)}
 								class="hover:bg-gray-50/70 dark:hover:bg-gray-800/40 transition-colors cursor-pointer group"
 							>
-								<!-- Phone + Name + Email -->
-								<td class="px-4 py-3">
-									<div class="font-mono text-xs font-semibold text-gray-900 dark:text-white group-hover:text-emerald-600 transition-colors">
-										{c.phone || '—'}
+								<!-- Login As -->
+								<td class="whitespace-nowrap px-4 py-3 no-row-nav">
+									<button
+										type="button"
+										onclick={(e) => { e.stopPropagation(); handleImpersonate(c); }}
+										class="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 shadow-2xs transition hover:border-emerald-400 hover:text-emerald-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
+									>
+										<svg class="h-3.5 w-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+											<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
+										</svg>
+										Login As
+									</button>
+								</td>
+
+								<!-- Company Name -->
+								<td class="whitespace-nowrap px-4 py-3 font-medium text-gray-800 dark:text-gray-200">
+									{c.business_name || '—'}
+								</td>
+
+								<!-- Balance -->
+								<td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums {Number(c.balance ?? 0) > 0 ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'}">
+									BDT {Number(c.balance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+								</td>
+
+								<!-- Customer Name -->
+								<td class="whitespace-nowrap px-4 py-3">
+									<div class="font-bold text-gray-950 dark:text-white group-hover:text-emerald-600 transition-colors">
+										{c.name}
 									</div>
-									<div class="text-[11px] text-gray-500 dark:text-gray-400 truncate max-w-xs">
-										<span class="font-medium text-gray-700 dark:text-gray-300">{c.name}</span>
-										{#if c.email}
-											<span class="text-gray-400"> • {c.email}</span>
-										{/if}
-									</div>
+								</td>
+
+								<!-- Email -->
+								<td class="whitespace-nowrap px-4 py-3 text-gray-600 dark:text-gray-400">
+									{c.email || '—'}
+								</td>
+
+								<!-- Phone -->
+								<td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-gray-700 dark:text-gray-300">
+									{c.phone || '—'}
 								</td>
 
 								<!-- Tariff -->
@@ -1153,42 +1226,46 @@
 						</div>
 					</div>
 
-					<!-- KYC Images Grid -->
+					<!-- KYC Images & Trade License Grid -->
 					<div>
 						<h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-3">Verification Documents</h4>
-						<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-							<div class="space-y-1.5">
-								<span class="text-[11px] font-medium text-gray-600 dark:text-gray-400">Front Side of NID</span>
-								<div class="h-44 rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 overflow-hidden flex items-center justify-center p-2">
-									{#if currentDetail.front_nid}
-										<img src={currentDetail.front_nid.startsWith('http') ? currentDetail.front_nid : `/storage/${currentDetail.front_nid}`} alt="Front NID" class="max-h-full max-w-full object-contain rounded" />
-									{:else}
-										<span class="text-xs text-gray-400 italic">No document uploaded</span>
-									{/if}
-								</div>
-							</div>
-
-							<div class="space-y-1.5">
-								<span class="text-[11px] font-medium text-gray-600 dark:text-gray-400">Back Side of NID</span>
-								<div class="h-44 rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 overflow-hidden flex items-center justify-center p-2">
-									{#if currentDetail.back_nid}
-										<img src={currentDetail.back_nid.startsWith('http') ? currentDetail.back_nid : `/storage/${currentDetail.back_nid}`} alt="Back NID" class="max-h-full max-w-full object-contain rounded" />
-									{:else}
-										<span class="text-xs text-gray-400 italic">No document uploaded</span>
-									{/if}
-								</div>
-							</div>
-
-							<div class="space-y-1.5">
-								<span class="text-[11px] font-medium text-gray-600 dark:text-gray-400">Live Camera Selfie</span>
-								<div class="h-44 rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 overflow-hidden flex items-center justify-center p-2">
-									{#if currentDetail.live_photo}
-										<img src={currentDetail.live_photo.startsWith('http') ? currentDetail.live_photo : `/storage/${currentDetail.live_photo}`} alt="Selfie" class="max-h-full max-w-full object-contain rounded" />
-									{:else}
-										<span class="text-xs text-gray-400 italic">No live photo captured</span>
-									{/if}
-								</div>
-							</div>
+						<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+							<KycDocumentPreview
+								endpoint={`/api/v1/superman/customers/${currentDetail.customer.id}/kyc-files/front_nid`}
+								hasDocument={Boolean(currentDetail.front_nid)}
+								rawValue={currentDetail.front_nid}
+								title="Front Side of NID"
+								emptyText="No document uploaded"
+								heightClass="h-44"
+								onZoom={(doc) => (zoomedDoc = doc)}
+							/>
+							<KycDocumentPreview
+								endpoint={`/api/v1/superman/customers/${currentDetail.customer.id}/kyc-files/back_nid`}
+								hasDocument={Boolean(currentDetail.back_nid)}
+								rawValue={currentDetail.back_nid}
+								title="Back Side of NID"
+								emptyText="No document uploaded"
+								heightClass="h-44"
+								onZoom={(doc) => (zoomedDoc = doc)}
+							/>
+							<KycDocumentPreview
+								endpoint={`/api/v1/superman/customers/${currentDetail.customer.id}/kyc-files/live_photo`}
+								hasDocument={Boolean(currentDetail.live_photo)}
+								rawValue={currentDetail.live_photo}
+								title="Live Camera Selfie"
+								emptyText="No live photo captured"
+								heightClass="h-44"
+								onZoom={(doc) => (zoomedDoc = doc)}
+							/>
+							<KycDocumentPreview
+								endpoint={`/api/v1/superman/customers/${currentDetail.customer.id}/kyc-files/trade_license_file`}
+								hasDocument={Boolean(currentDetail.trade_license_file)}
+								rawValue={currentDetail.trade_license_file}
+								title="Trade License Document"
+								emptyText="Not submitted"
+								heightClass="h-44"
+								onZoom={(doc) => (zoomedDoc = doc)}
+							/>
 						</div>
 					</div>
 				{/if}
@@ -1221,6 +1298,8 @@
 		</div>
 	</div>
 {/if}
+
+<KycDocumentModal doc={zoomedDoc} onClose={() => (zoomedDoc = null)} />
 
 <!-- ============================================================
      MAKE DEPOSIT MODAL

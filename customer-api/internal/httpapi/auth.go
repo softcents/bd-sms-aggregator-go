@@ -354,12 +354,11 @@ func (server *Server) forgotPassword(context fiber.Ctx) error {
 			ON DUPLICATE KEY UPDATE token = VALUES(token), created_at = NOW()
 		`, req.Email, hashedHex)
 
-		if server.mailer != nil {
-			resetURL := fmt.Sprintf("%s/reset-password?token=%s&email=%s", server.config.FrontendOrigin, rawToken, req.Email)
-			subject := "Reset Your Password"
-			body := fmt.Sprintf("Hello %s,\n\nYou have requested a password reset. Click the link below to reset your password:\n\n%s\n\nThis link will expire in 60 minutes.\nIf you did not request this, please ignore this email.", userName, resetURL)
-			_ = server.mailer.Send(req.Email, subject, body)
-		}
+		resetURL := fmt.Sprintf("%s/reset-password?token=%s&email=%s", server.config.FrontendOrigin, rawToken, req.Email)
+		subject := "Reset Your Password"
+		bodyText := fmt.Sprintf("Hello %s,\n\nYou have requested a password reset. Click the link below to reset your password:\n\n%s\n\nThis link will expire in 60 minutes.\nIf you did not request this, please ignore this email.", userName, resetURL)
+		bodyHTML := fmt.Sprintf("<p>Hello %s,</p><p>You have requested a password reset. Click the link below to reset your password:</p><p><a href=\"%s\">%s</a></p><p>This link will expire in 60 minutes. If you did not request this, please ignore this email.</p>", userName, resetURL, resetURL)
+		_ = server.dispatchEmailWithFailover(req.Email, subject, bodyHTML, bodyText, "password_reset")
 	}
 
 	return context.JSON(fiber.Map{
@@ -533,11 +532,10 @@ func (server *Server) requestEmailChange(context fiber.Ctx) error {
 		return databaseError(context, err)
 	}
 
-	if server.mailer != nil {
-		verifyURL := fmt.Sprintf("%s/email-change/verify?token=%s", server.config.FrontendOrigin, rawToken)
-		body := fmt.Sprintf("Hello %s,\n\nConfirm your new email address for SMS Whiteinfo by opening this link:\n\n%s\n\nThis link expires in 60 minutes. If you did not request this change, you can ignore this email.", name, verifyURL)
-		_ = server.mailer.Send(req.Email, "Confirm Your New Email Address", body)
-	}
+	verifyURL := fmt.Sprintf("%s/email-change/verify?token=%s", server.config.FrontendOrigin, rawToken)
+	bodyText := fmt.Sprintf("Hello %s,\n\nConfirm your new email address for SMS Whiteinfo by opening this link:\n\n%s\n\nThis link expires in 60 minutes. If you did not request this change, you can ignore this email.", name, verifyURL)
+	bodyHTML := fmt.Sprintf("<p>Hello %s,</p><p>Confirm your new email address for SMS Whiteinfo by opening this link:</p><p><a href=\"%s\">%s</a></p><p>This link expires in 60 minutes. If you did not request this change, you can ignore this email.</p>", name, verifyURL, verifyURL)
+	_ = server.dispatchEmailWithFailover(req.Email, "Confirm Your New Email Address", bodyHTML, bodyText, "email_change")
 
 	return context.JSON(fiber.Map{
 		"message": "A verification link has been sent to your new email address.",

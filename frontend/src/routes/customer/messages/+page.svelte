@@ -396,7 +396,6 @@
 		onSearch={handleSearch}
 		searchPlaceholder="Search by message ID, recipient, sender…"
 		emptyMessage="No messages found matching your filters."
-		onRowClick={openMessage}
 		groupBy={(row) => row.status}
 		collapsedGroups
 	/>

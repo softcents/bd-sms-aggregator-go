@@ -30,6 +30,45 @@ func TestLaravelEncrypterRoundtrip(t *testing.T) {
 	}
 }
 
+func TestLaravelEncrypterDecryptStringUnwrapsPHPSerialized(t *testing.T) {
+	appKey := "base64:sx5KF4L3SBkmubxoILg5gPFHlVZ+qFollNm2Yr86nco="
+	enc, err := NewLaravelEncrypter(appKey)
+	if err != nil {
+		t.Fatalf("Failed to create encrypter: %v", err)
+	}
+
+	// Simulate Laravel's 'encrypted' Eloquent cast: serialize("42|realBearerToken")
+	phpSerialized := []byte(`s:18:"42|realBearerToken";`)
+	encrypted, err := enc.Encrypt(phpSerialized)
+	if err != nil {
+		t.Fatalf("Encrypt failed: %v", err)
+	}
+
+	got, err := enc.DecryptString(encrypted)
+	if err != nil {
+		t.Fatalf("DecryptString failed: %v", err)
+	}
+	if got != "42|realBearerToken" {
+		t.Fatalf("Expected unwrapped secret %q, got %q", "42|realBearerToken", got)
+	}
+
+	// Plain encrypted string without PHP serialization should remain intact
+	rawEnc, err := enc.Encrypt([]byte("plain-smtp-pass"))
+	if err != nil {
+		t.Fatalf("Encrypt raw failed: %v", err)
+	}
+	gotRaw, err := enc.DecryptString(rawEnc)
+	if err != nil || gotRaw != "plain-smtp-pass" {
+		t.Fatalf("Expected %q, got %q (err=%v)", "plain-smtp-pass", gotRaw, err)
+	}
+
+	// Plaintext fallback for unencrypted DB values
+	gotPlain, err := enc.DecryptStringOrPlaintext("direct-plaintext-token")
+	if err != nil || gotPlain != "direct-plaintext-token" {
+		t.Fatalf("Expected plaintext passthrough, got %q (err=%v)", gotPlain, err)
+	}
+}
+
 func TestLaravelEncrypterTamper(t *testing.T) {
 	appKey := "base64:sx5KF4L3SBkmubxoILg5gPFHlVZ+qFollNm2Yr86nco="
 	enc, err := NewLaravelEncrypter(appKey)

@@ -97,11 +97,12 @@
 
 <svelte:window onkeydown={handleKeydown} onclick={handleClickOutside} />
 
+<!-- Row 1: Primary Top Navigation Bar -->
 <header
-	class="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between border-b border-gray-200/80 bg-white/95 px-3 lg:px-4 backdrop-blur-md transition-colors dark:border-gray-800 dark:bg-gray-900/95"
+	class="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-gray-200/80 bg-white/95 px-3 lg:px-4 backdrop-blur-md transition-colors dark:border-gray-800 dark:bg-gray-900/95"
 >
-	<!-- Left section: Collapse Button only (logo is now in the sidebar) -->
-	<div class="flex items-center shrink-0">
+	<!-- Left section: Sidebar Collapse Toggle + Brand Logo -->
+	<div class="flex items-center gap-2.5 shrink-0">
 		<button
 			type="button"
 			onclick={onToggleSidebar}
@@ -118,100 +119,21 @@
 				<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
 			</svg>
 		</button>
-	</div>
 
-	<!-- Center: 7 Live Stat Counter Badges -->
-	<div class="flex flex-1 mx-3 items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-		<!-- 1. KYC Pending -->
-		<a
-			href="/superman/kyc/requests"
-			style="background-color: #7c3aed; border: 1px solid #6d28d9; color: #ffffff;"
-			class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-95"
-		>
-			<svg class="h-3.5 w-3.5 text-white" fill="currentColor" viewBox="0 0 24 24">
-				<path d="M4.5 3.75a3 3 0 0 0-3 3v10.5a3 3 0 0 0 3 3h15a3 3 0 0 0 3-3V6.75a3 3 0 0 0-3-3h-15Zm4.125 3a2.25 2.25 0 1 1 0 4.5 2.25 2.25 0 0 1 0-4.5Zm-3.75 8.25a3.75 3.75 0 0 1 7.5 0h-7.5Zm9-6.75h5.25a.75.75 0 0 1 0 1.5h-5.25a.75.75 0 0 1 0-1.5Zm0 3.75h5.25a.75.75 0 0 1 0 1.5h-5.25a.75.75 0 0 1 0-1.5Z" />
-			</svg>
-			<span class="text-[11px] font-medium opacity-95">KYC:</span>
-			<span class="text-xs font-extrabold">{adminAuth.stats.kyc_pending?.value ?? '0'}</span>
-		</a>
-
-		<!-- 2. Today Deposit -->
-		<a
-			href="/superman/finance/deposits"
-			style="background-color: #059669; border: 1px solid #047857; color: #ffffff;"
-			class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-95"
-		>
-			<svg class="h-3.5 w-3.5 text-white" fill="currentColor" viewBox="0 0 24 24">
-				<path d="M12 7.5a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5Z" />
-				<path fill-rule="evenodd" d="M1.5 4.875C1.5 3.839 2.34 3 3.375 3h17.25c1.035 0 1.875.84 1.875 1.875v9.75c0 1.036-.84 1.875-1.875 1.875H3.375A1.875 1.875 0 0 1 1.5 14.625v-9.75ZM8.25 9.75a3.75 3.75 0 1 1 7.5 0 3.75 3.75 0 0 1-7.5 0ZM18.75 9a.75.75 0 0 0-.75.75v.008c0 .414.336.75.75.75h.008a.75.75 0 0 0 .75-.75V9.75a.75.75 0 0 0-.75-.75h-.008ZM4.5 9.75A.75.75 0 0 1 5.25 9h.008a.75.75 0 0 1 .75.75v.008a.75.75 0 0 1-.75.75H5.25a.75.75 0 0 1-.75-.75V9.75Z" clip-rule="evenodd" />
-			</svg>
-			<span class="text-[11px] font-medium opacity-95">Deposit:</span>
-			<span class="text-xs font-extrabold">{adminAuth.stats.today_deposit?.value ?? '৳0.00'}</span>
-		</a>
-
-		<!-- 3. Today SMS Sent -->
-		<a
-			href="/superman/system-logs/sms-logs"
-			style="background-color: #0284c7; border: 1px solid #0369a1; color: #ffffff;"
-			class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-95"
-		>
-			<svg class="h-3.5 w-3.5 text-white" fill="currentColor" viewBox="0 0 24 24">
-				<path fill-rule="evenodd" d="M4.848 2.771A49.144 49.144 0 0 1 12 2.25c2.43 0 4.817.178 7.152.52 1.978.292 3.348 2.024 3.348 3.97v6.02c0 1.946-1.37 3.678-3.348 3.97a48.901 48.901 0 0 1-3.476.383.39.39 0 0 0-.297.17l-2.755 4.133a.75.75 0 0 1-1.248 0l-2.755-4.133a.39.39 0 0 0-.297-.17 48.9 48.9 0 0 1-3.476-.384c-1.978-.29-3.348-2.024-3.348-3.97V6.741c0-1.946 1.37-3.68 3.348-3.97Z" clip-rule="evenodd" />
-			</svg>
-			<span class="text-[11px] font-medium opacity-95">SMS:</span>
-			<span class="text-xs font-extrabold">{adminAuth.stats.today_sms?.value ?? '0'}</span>
-		</a>
-
-		<!-- 4. Today Profit -->
-		<a
-			href="/superman"
-			style="background-color: #d97706; border: 1px solid #b45309; color: #ffffff;"
-			class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-95"
-		>
-			<svg class="h-3.5 w-3.5 text-white" fill="currentColor" viewBox="0 0 24 24">
-				<path fill-rule="evenodd" d="M15.22 6.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L18.44 11.5H3.75a.75.75 0 0 1 0-1.5h14.69l-3.22-3.22a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
-			</svg>
-			<span class="text-[11px] font-medium opacity-95">Profit:</span>
-			<span class="text-xs font-extrabold">{adminAuth.stats.today_profit?.value ?? '৳0.00'}</span>
-		</a>
-
-		<!-- 5. Low Balance -->
-		<a
-			href="/superman/users/customers"
-			style="background-color: #e11d48; border: 1px solid #be123c; color: #ffffff;"
-			class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-95"
-		>
-			<svg class="h-3.5 w-3.5 text-white" fill="currentColor" viewBox="0 0 24 24">
-				<path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003ZM12 8.25a.75.75 0 0 1 .75.75v3.75a.75.75 0 0 1-1.5 0V9a.75.75 0 0 1 .75-.75Zm0 8.25a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z" clip-rule="evenodd" />
-			</svg>
-			<span class="text-[11px] font-medium opacity-95">Low Bal:</span>
-			<span class="text-xs font-extrabold">{adminAuth.stats.low_balance?.value ?? '0'}</span>
-		</a>
-
-		<!-- 6. Open Tickets -->
-		<a
-			href="/superman"
-			style="background-color: #0891b2; border: 1px solid #0e7490; color: #ffffff;"
-			class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-95"
-		>
-			<svg class="h-3.5 w-3.5 text-white" fill="currentColor" viewBox="0 0 24 24">
-				<path fill-rule="evenodd" d="M1.5 6.375c0-1.036.84-1.875 1.875-1.875h17.25c1.035 0 1.875.84 1.875 1.875v11.25c0 1.035-.84 1.875-1.875 1.875H3.375A1.875 1.875 0 0 1 1.5 17.625V6.375Zm15 1.5a.75.75 0 0 0-1.5 0v7.5a.75.75 0 0 0 1.5 0v-7.5Z" clip-rule="evenodd" />
-			</svg>
-			<span class="text-[11px] font-medium opacity-95">Tickets:</span>
-			<span class="text-xs font-extrabold">{adminAuth.stats.open_tickets?.value ?? '0'}</span>
-		</a>
-
-		<!-- 7. IP Whitelist -->
-		<a
-			href="/superman/approval-center/ip-whitelists"
-			style="background-color: #4f46e5; border: 1px solid #4338ca; color: #ffffff;"
-			class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold text-white shadow-xs transition-all hover:brightness-110 active:scale-95"
-		>
-			<svg class="h-3.5 w-3.5 text-white" fill="currentColor" viewBox="0 0 24 24">
-				<path fill-rule="evenodd" d="M12.516 2.17a.75.75 0 0 0-1.032 0 11.209 11.209 0 0 1-7.877 3.08.75.75 0 0 0-.722.515A12.74 12.74 0 0 0 2.25 9.75c0 5.942 4.064 10.933 9.563 12.348a.75.75 0 0 0 .374 0c5.499-1.415 9.563-6.406 9.563-12.348 0-1.39-.223-2.73-.635-3.985a.75.75 0 0 0-.722-.516l-.143.001c-2.996 0-5.717-1.17-7.734-3.08Zm3.094 8.016a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clip-rule="evenodd" />
-			</svg>
-			<span class="text-[11px] font-medium opacity-95">IP Whitelist:</span>
-			<span class="text-xs font-extrabold">{adminAuth.stats.ip_whitelist?.value ?? '0'}</span>
+		<a href="/superman" class="flex items-center overflow-hidden py-0.5">
+			<img
+				src="/logo.png"
+				alt="WHITE INFO"
+				class="h-9 max-h-9 w-auto max-w-[120px] object-contain sm:max-w-[190px]"
+				onerror={(e) => {
+					(e.currentTarget as HTMLImageElement).style.display = 'none';
+					const fb = document.getElementById('admin-navbar-logo-fallback');
+					if (fb) fb.style.display = 'flex';
+				}}
+			/>
+			<div id="admin-navbar-logo-fallback" class="hidden items-center gap-1">
+				<span class="text-sm font-extrabold text-emerald-600 tracking-tight">WHITE INFO</span>
+			</div>
 		</a>
 	</div>
 
@@ -226,12 +148,12 @@
 			<svg class="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
 				<path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
 			</svg>
-			<span class="hidden sm:inline">Search</span>
+			<span class="hidden sm:inline min-w-[68px] text-left">Search</span>
 			<kbd class="hidden sm:inline-block rounded border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-gray-400 dark:border-gray-700 dark:bg-gray-900">⌘K</kbd>
 		</button>
 
-		<!-- Server Action Dropdown Button (Filament Livewire Server Actions replica) -->
-		<div class="relative" data-server-menu>
+		<!-- Server Action Dropdown Button -->
+		<div class="relative hidden sm:block" data-server-menu>
 			<button
 				type="button"
 				onclick={() => (serverMenuOpen = !serverMenuOpen)}
@@ -338,6 +260,112 @@
 		</div>
 	</div>
 </header>
+
+<!-- Row 2: Dedicated Full-Width Colorful Live Stats Strip directly below header nav (never clipped/cut off) -->
+<div
+	class="z-30 w-full shrink-0 border-b border-gray-200/80 bg-white/95 px-3 py-1.5 shadow-2xs dark:border-gray-800 dark:bg-gray-900/95 lg:px-4"
+>
+	<div class="r-scroll-x flex items-center gap-1.5 pb-0.5 sm:gap-2 lg:flex-wrap lg:overflow-visible">
+		<!-- 1. KYC Pending -->
+		<a
+			href={adminAuth.stats.kyc_pending?.url ?? '/superman/kyc/requests'}
+			title={`KYC Pending: ${adminAuth.stats.kyc_pending?.value ?? '0'}`}
+			style="background-color: #7c3aed; border: 1px solid #6d28d9; color: #ffffff;"
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs leading-tight text-white shadow-xs transition-all duration-150 hover:brightness-110 active:scale-[0.98] select-none whitespace-nowrap"
+		>
+			<svg class="h-3.5 w-3.5 shrink-0 text-white" fill="currentColor" viewBox="0 0 24 24">
+				<path d="M4.5 3.75a3 3 0 0 0-3 3v10.5a3 3 0 0 0 3 3h15a3 3 0 0 0 3-3V6.75a3 3 0 0 0-3-3h-15Zm4.125 3a2.25 2.25 0 1 1 0 4.5 2.25 2.25 0 0 1 0-4.5Zm-3.75 8.25a3.75 3.75 0 0 1 7.5 0h-7.5Zm9-6.75h5.25a.75.75 0 0 1 0 1.5h-5.25a.75.75 0 0 1 0-1.5Zm0 3.75h5.25a.75.75 0 0 1 0 1.5h-5.25a.75.75 0 0 1 0-1.5Z" />
+			</svg>
+			<span class="text-[11px] font-medium tracking-tight opacity-95">KYC Pending:</span>
+			<span class="text-xs font-extrabold tracking-tight">{adminAuth.stats.kyc_pending?.value ?? '0'}</span>
+		</a>
+
+		<!-- 2. Today Deposit -->
+		<a
+			href={adminAuth.stats.today_deposit?.url ?? '/superman/finance/deposits'}
+			title={`Today Deposit: ${adminAuth.stats.today_deposit?.value ?? '৳0.00'}`}
+			style="background-color: #059669; border: 1px solid #047857; color: #ffffff;"
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs leading-tight text-white shadow-xs transition-all duration-150 hover:brightness-110 active:scale-[0.98] select-none whitespace-nowrap"
+		>
+			<svg class="h-3.5 w-3.5 shrink-0 text-white" fill="currentColor" viewBox="0 0 24 24">
+				<path d="M12 7.5a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5Z" />
+				<path fill-rule="evenodd" d="M1.5 4.875C1.5 3.839 2.34 3 3.375 3h17.25c1.035 0 1.875.84 1.875 1.875v9.75c0 1.036-.84 1.875-1.875 1.875H3.375A1.875 1.875 0 0 1 1.5 14.625v-9.75ZM8.25 9.75a3.75 3.75 0 1 1 7.5 0 3.75 3.75 0 0 1-7.5 0ZM18.75 9a.75.75 0 0 0-.75.75v.008c0 .414.336.75.75.75h.008a.75.75 0 0 0 .75-.75V9.75a.75.75 0 0 0-.75-.75h-.008ZM4.5 9.75A.75.75 0 0 1 5.25 9h.008a.75.75 0 0 1 .75.75v.008a.75.75 0 0 1-.75.75H5.25a.75.75 0 0 1-.75-.75V9.75Z" clip-rule="evenodd" />
+			</svg>
+			<span class="text-[11px] font-medium tracking-tight opacity-95">Today Deposit:</span>
+			<span class="text-xs font-extrabold tracking-tight">{adminAuth.stats.today_deposit?.value ?? '৳0.00'}</span>
+		</a>
+
+		<!-- 3. Today SMS Sent -->
+		<a
+			href={adminAuth.stats.today_sms?.url ?? '/superman/reports/sms'}
+			title={`Today SMS Sent: ${adminAuth.stats.today_sms?.value ?? '0 msgs (0 SMS)'}`}
+			style="background-color: #0284c7; border: 1px solid #0369a1; color: #ffffff;"
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs leading-tight text-white shadow-xs transition-all duration-150 hover:brightness-110 active:scale-[0.98] select-none whitespace-nowrap"
+		>
+			<svg class="h-3.5 w-3.5 shrink-0 text-white" fill="currentColor" viewBox="0 0 24 24">
+				<path fill-rule="evenodd" d="M4.848 2.771A49.144 49.144 0 0 1 12 2.25c2.43 0 4.817.178 7.152.52 1.978.292 3.348 2.024 3.348 3.97v6.02c0 1.946-1.37 3.678-3.348 3.97a48.901 48.901 0 0 1-3.476.383.39.39 0 0 0-.297.17l-2.755 4.133a.75.75 0 0 1-1.248 0l-2.755-4.133a.39.39 0 0 0-.297-.17 48.9 48.9 0 0 1-3.476-.384c-1.978-.29-3.348-2.024-3.348-3.97V6.741c0-1.946 1.37-3.68 3.348-3.97Z" clip-rule="evenodd" />
+			</svg>
+			<span class="text-[11px] font-medium tracking-tight opacity-95">Today SMS Sent:</span>
+			<span class="text-xs font-extrabold tracking-tight">{adminAuth.stats.today_sms?.value ?? '0 msgs (0 SMS)'}</span>
+		</a>
+
+		<!-- 4. Today Profit -->
+		<a
+			href={adminAuth.stats.today_profit?.url ?? '/superman/analytics/cost-profit'}
+			title={`Today Profit: ${adminAuth.stats.today_profit?.value ?? '৳0.00'}`}
+			style="background-color: #d97706; border: 1px solid #b45309; color: #ffffff;"
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs leading-tight text-white shadow-xs transition-all duration-150 hover:brightness-110 active:scale-[0.98] select-none whitespace-nowrap"
+		>
+			<svg class="h-3.5 w-3.5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor">
+				<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941" />
+			</svg>
+			<span class="text-[11px] font-medium tracking-tight opacity-95">Today Profit:</span>
+			<span class="text-xs font-extrabold tracking-tight">{adminAuth.stats.today_profit?.value ?? '৳0.00'}</span>
+		</a>
+
+		<!-- 5. Low Balance -->
+		<a
+			href={adminAuth.stats.low_balance?.url ?? '/superman/users/customers?filter=low_balance'}
+			title={`Low Balance: ${adminAuth.stats.low_balance?.value ?? '0'}`}
+			style="background-color: #e11d48; border: 1px solid #be123c; color: #ffffff;"
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs leading-tight text-white shadow-xs transition-all duration-150 hover:brightness-110 active:scale-[0.98] select-none whitespace-nowrap"
+		>
+			<svg class="h-3.5 w-3.5 shrink-0 text-white" fill="currentColor" viewBox="0 0 24 24">
+				<path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003ZM12 8.25a.75.75 0 0 1 .75.75v3.75a.75.75 0 0 1-1.5 0V9a.75.75 0 0 1 .75-.75Zm0 8.25a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z" clip-rule="evenodd" />
+			</svg>
+			<span class="text-[11px] font-medium tracking-tight opacity-95">Low Balance:</span>
+			<span class="text-xs font-extrabold tracking-tight">{adminAuth.stats.low_balance?.value ?? '0'}</span>
+		</a>
+
+		<!-- 6. Open Tickets -->
+		<a
+			href={adminAuth.stats.open_tickets?.url ?? '/superman/sms/inquiry'}
+			title={`Open Tickets: ${adminAuth.stats.open_tickets?.value ?? '0'}`}
+			style="background-color: #0891b2; border: 1px solid #0e7490; color: #ffffff;"
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs leading-tight text-white shadow-xs transition-all duration-150 hover:brightness-110 active:scale-[0.98] select-none whitespace-nowrap"
+		>
+			<svg class="h-3.5 w-3.5 shrink-0 text-white" fill="currentColor" viewBox="0 0 24 24">
+				<path fill-rule="evenodd" d="M1.5 6.375c0-1.036.84-1.875 1.875-1.875h17.25c1.035 0 1.875.84 1.875 1.875v3.026a.75.75 0 0 1-.375.65 2.249 2.249 0 0 0 0 3.898.75.75 0 0 1 .375.65v3.026c0 1.035-.84 1.875-1.875 1.875H3.375A1.875 1.875 0 0 1 1.5 17.625v-3.026a.75.75 0 0 1 .374-.65 2.249 2.249 0 0 0 0-3.898.75.75 0 0 1-.374-.65V6.375Zm15-1.125a.75.75 0 0 1 .75.75v.75a.75.75 0 0 1-1.5 0V6a.75.75 0 0 1 .75-.75Zm.75 4.5a.75.75 0 0 0-1.5 0v.75a.75.75 0 0 0 1.5 0v-.75Zm-.75 3a.75.75 0 0 1 .75.75v.75a.75.75 0 0 1-1.5 0v-.75a.75.75 0 0 1 .75-.75Zm.75 4.5a.75.75 0 0 0-1.5 0V18a.75.75 0 0 0 1.5 0v-.75Z" clip-rule="evenodd" />
+			</svg>
+			<span class="text-[11px] font-medium tracking-tight opacity-95">Open Tickets:</span>
+			<span class="text-xs font-extrabold tracking-tight">{adminAuth.stats.open_tickets?.value ?? '0'}</span>
+		</a>
+
+		<!-- 7. IP Whitelist -->
+		<a
+			href={adminAuth.stats.ip_whitelist?.url ?? '/superman/approval-center/ip-whitelists'}
+			title={`IP Whitelist: ${adminAuth.stats.ip_whitelist?.value ?? '0'}`}
+			style="background-color: #4f46e5; border: 1px solid #4338ca; color: #ffffff;"
+			class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs leading-tight text-white shadow-xs transition-all duration-150 hover:brightness-110 active:scale-[0.98] select-none whitespace-nowrap"
+		>
+			<svg class="h-3.5 w-3.5 shrink-0 text-white" fill="currentColor" viewBox="0 0 24 24">
+				<path fill-rule="evenodd" d="M12.516 2.17a.75.75 0 0 0-1.032 0 11.209 11.209 0 0 1-7.877 3.08.75.75 0 0 0-.722.515A12.74 12.74 0 0 0 2.25 9.75c0 5.942 4.064 10.933 9.563 12.348a.75.75 0 0 0 .374 0c5.499-1.415 9.563-6.406 9.563-12.348 0-1.39-.223-2.73-.635-3.985a.75.75 0 0 0-.722-.516l-.143.001c-2.996 0-5.717-1.17-7.734-3.08Zm3.094 8.016a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clip-rule="evenodd" />
+			</svg>
+			<span class="text-[11px] font-medium tracking-tight opacity-95">IP Whitelist:</span>
+			<span class="text-xs font-extrabold tracking-tight">{adminAuth.stats.ip_whitelist?.value ?? '0'}</span>
+		</a>
+	</div>
+</div>
 
 <!-- ============================================================
      NOTIFICATION RIGHT-SIDE DRAWER
@@ -455,19 +483,27 @@
 			</div>
 
 			<div class="mt-3 space-y-1">
-				<a href="/superman/users/customers" onclick={() => searchModalOpen = false} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
+				<a href="/superman/users/customers" onclick={() => (searchModalOpen = false)} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
 					<span class="font-medium text-gray-800 dark:text-gray-200">Customers Management</span>
 					<span class="text-gray-400">/superman/users/customers</span>
 				</a>
-				<a href="/superman/kyc/requests" onclick={() => searchModalOpen = false} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
+				<a href="/superman/reports/customer" onclick={() => (searchModalOpen = false)} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
+					<span class="font-medium text-gray-800 dark:text-gray-200">Customer Reports</span>
+					<span class="text-gray-400">/superman/reports/customer</span>
+				</a>
+				<a href="/superman/reports/provider" onclick={() => (searchModalOpen = false)} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
+					<span class="font-medium text-gray-800 dark:text-gray-200">Provider Reports</span>
+					<span class="text-gray-400">/superman/reports/provider</span>
+				</a>
+				<a href="/superman/kyc/requests" onclick={() => (searchModalOpen = false)} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
 					<span class="font-medium text-gray-800 dark:text-gray-200">KYC Verification Queue</span>
 					<span class="text-gray-400">/superman/kyc/requests</span>
 				</a>
-				<a href="/superman/approval-center/ip-whitelists" onclick={() => searchModalOpen = false} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
+				<a href="/superman/approval-center/ip-whitelists" onclick={() => (searchModalOpen = false)} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
 					<span class="font-medium text-gray-800 dark:text-gray-200">IP Whitelist Approvals</span>
 					<span class="text-gray-400">/superman/approval-center/ip-whitelists</span>
 				</a>
-				<a href="/superman/finance/deposits" onclick={() => searchModalOpen = false} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
+				<a href="/superman/finance/deposits" onclick={() => (searchModalOpen = false)} class="flex items-center justify-between p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 text-xs">
 					<span class="font-medium text-gray-800 dark:text-gray-200">Deposits & Finance</span>
 					<span class="text-gray-400">/superman/finance/deposits</span>
 				</a>
@@ -484,6 +520,4 @@
 		from { transform: translateX(100%); opacity: 0.5; }
 		to   { transform: translateX(0);    opacity: 1; }
 	}
-	.no-scrollbar::-webkit-scrollbar { display: none; }
-	.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 </style>

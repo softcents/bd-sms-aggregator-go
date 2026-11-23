@@ -42,3 +42,11 @@ Thumbs.db
 
 # Go build output
 *.exe
+smsagri
+customer-api/customer-api
+sp-api/sp-api
+superman-api/superman-api
+*.old
+*.new
+*.bak
+

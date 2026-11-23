@@ -198,6 +198,9 @@
 			toast.success('Email OTP Sent', emailSuccess);
 		} catch (err: unknown) {
 			const msg = err instanceof ApiError ? err.message : 'Failed to send email verification code.';
+			if (err instanceof ApiError && typeof err.data?.cooldown_seconds === 'number' && err.data.cooldown_seconds > 0) {
+				startEmailCooldown(err.data.cooldown_seconds);
+			}
 			emailError = msg;
 			toast.error('OTP Error', msg);
 		} finally {
@@ -252,6 +255,9 @@
 			toast.success('SMS OTP Sent', phoneSuccess);
 		} catch (err: unknown) {
 			const msg = err instanceof ApiError ? err.message : 'Failed to send SMS OTP.';
+			if (err instanceof ApiError && typeof err.data?.cooldown_seconds === 'number' && err.data.cooldown_seconds > 0) {
+				startPhoneCooldown(err.data.cooldown_seconds);
+			}
 			phoneError = msg;
 			toast.error('OTP Error', msg);
 		} finally {

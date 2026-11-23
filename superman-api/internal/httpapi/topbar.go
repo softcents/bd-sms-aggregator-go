@@ -26,7 +26,7 @@ func topbarScan(server *Server, name string, query string, args []any, dest any)
 }
 
 func (server *Server) topbarStats(context fiber.Ctx) error {
-	var kycPending, smsSent, lowBalance, openTickets, ipWhitelist int
+	var kycPending, smsSent, smsParts, lowBalance, openTickets, ipWhitelist int
 	var deposits, profit float64
 
 	// "Today" is a half-open [start, end) range built in Go and passed as parameters. This
@@ -42,9 +42,12 @@ func (server *Server) topbarStats(context fiber.Ctx) error {
 	topbarScan(server, "today_deposit",
 		`SELECT COALESCE(SUM(amount), 0) FROM deposits WHERE created_at >= ? AND created_at < ? AND status = 'completed' AND deleted_at IS NULL`,
 		today, &deposits)
-	topbarScan(server, "today_sms",
-		`SELECT COUNT(*) FROM messages WHERE created_at >= ? AND created_at < ? AND status IN ('sent', 'delivered')`,
-		today, &smsSent)
+	if err := server.db.QueryRow(
+		`SELECT COUNT(*), COALESCE(SUM(CASE WHEN parts > 0 THEN parts ELSE 1 END), 0) FROM messages WHERE created_at >= ? AND created_at < ? AND status IN ('sent', 'delivered')`,
+		today...,
+	).Scan(&smsSent, &smsParts); err != nil {
+		log.Printf("topbar-stats: today_sms query failed: %v", err)
+	}
 	topbarScan(server, "today_profit",
 		`SELECT COALESCE(SUM(cost - (operator_cost + primary_dipping_cost)), 0) FROM messages WHERE created_at >= ? AND created_at < ?`,
 		today, &profit)
@@ -59,6 +62,8 @@ func (server *Server) topbarStats(context fiber.Ctx) error {
 		topbarScan(server, "open_tickets", `SELECT COUNT(*) FROM tickets WHERE status IN ('open', 'pending')`, nil, &openTickets)
 	}
 
+	smsDisplay := integer(smsSent) + " msgs (" + integer(smsParts) + " SMS)"
+
 	return context.JSON(fiber.Map{
 		"data": map[string]topbarStat{
 			"kyc_pending": {
@@ -68,10 +73,10 @@ func (server *Server) topbarStats(context fiber.Ctx) error {
 				Title: "Today Deposit", Value: currency(deposits), URL: "/superman/finance/deposits", Theme: "green",
 			},
 			"today_sms": {
-				Title: "Today SMS Sent", Value: integer(smsSent), URL: "/superman/system-logs/sms-logs", Theme: "blue",
+				Title: "Today SMS Sent", Value: smsDisplay, URL: "/superman/reports/sms", Theme: "blue",
 			},
 			"today_profit": {
-				Title: "Today Profit", Value: currency(profit), URL: "/superman/profit/global", Theme: "orange",
+				Title: "Today Profit", Value: currency(profit), URL: "/superman/analytics/cost-profit", Theme: "orange",
 			},
 			"low_balance": {
 				Title: "Low Balance", Value: integer(lowBalance), URL: "/superman/users/customers?filter=low_balance", Theme: "red",

@@ -118,7 +118,7 @@
 	<meta name="description" content="Developer API documentation for SMS Whiteinfo customers." />
 </svelte:head>
 
-<div class="mx-auto max-w-5xl space-y-8 p-6">
+<div class="mx-auto w-full min-w-0 max-w-5xl space-y-8 p-4 sm:p-6">
 	<header class="border-b border-gray-200 pb-5 dark:border-gray-800">
 		<h1 class="text-2xl font-bold text-gray-950 dark:text-white">API Documentation</h1>
 		<p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
